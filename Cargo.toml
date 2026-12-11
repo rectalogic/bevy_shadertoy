@@ -1,0 +1,11 @@
+[package]
+name = "shadertoy"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+debug = ["bevy/debug"]
+
+[dependencies]
+bevy = { workspace=true, features = ["3d"] }
+naga = { workspace=true, features=["glsl-in", "wgsl-out"] }
