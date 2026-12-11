@@ -1,7 +1,7 @@
 use bevy::{
-    asset::uuid_handle,
+    asset::{RenderAssetUsages, uuid_handle},
     material::{descriptor::RenderPipelineDescriptor, specialize::SpecializedMeshPipelineError},
-    mesh::MeshVertexBufferLayoutRef,
+    mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
@@ -9,9 +9,9 @@ use bevy::{
 };
 use naga::{back::wgsl, front::glsl};
 
-pub struct FullscreenPlugin;
+pub struct ShadertoyMaterialPlugin;
 
-impl Plugin for FullscreenPlugin {
+impl Plugin for ShadertoyMaterialPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<ShadertoyMaterial>::default());
     }
@@ -21,8 +21,8 @@ const DEFAULT_SHADERTOY_FRAG: Handle<Shader> = uuid_handle!("11111111-2222-3333-
 static FRAGMENT_HARNESS_GLSL: &str = include_str!("fragment_harness.glsl");
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-pub struct ShadertoyMaterialKey {
-    pub fragment_shader: Handle<Shader>,
+struct ShadertoyMaterialKey {
+    fragment_shader: Handle<Shader>,
 }
 
 impl From<&ShadertoyMaterial> for ShadertoyMaterialKey {
@@ -34,43 +34,43 @@ impl From<&ShadertoyMaterial> for ShadertoyMaterialKey {
 }
 
 #[derive(Clone, ShaderType, Default)]
-struct ShadertoyUniforms {
-    i_resolution: Vec3,
-    i_time: f32,
-    i_time_delta: f32,
-    i_frame_rate: f32,
-    i_frame: i32,
-    i_channel_time: Vec4,
-    i_channel_resolution: [Vec3; 4],
-    i_mouse: Vec4,
-    i_date: Vec4,
-    i_sample_rate: f32,
+pub struct ShadertoyUniforms {
+    pub i_resolution: Vec3,
+    pub i_time: f32,
+    pub i_time_delta: f32,
+    pub i_frame_rate: f32,
+    pub i_frame: i32,
+    pub i_channel_time: Vec4,
+    pub i_channel_resolution: [Vec3; 4],
+    pub i_mouse: Vec4,
+    pub i_date: Vec4,
+    pub i_sample_rate: f32,
 }
 
 #[derive(Asset, Clone, AsBindGroup, TypePath, Default)]
 #[bind_group_data(ShadertoyMaterialKey)]
-struct ShadertoyMaterial {
+pub struct ShadertoyMaterial {
     #[uniform(2)]
-    uniforms: ShadertoyUniforms,
+    pub uniforms: ShadertoyUniforms,
     #[sampler(1)]
     #[texture(3)]
-    i_channel0: Option<Handle<Image>>,
+    pub i_channel0: Option<Handle<Image>>,
     #[texture(4)]
-    i_channel1: Option<Handle<Image>>,
+    pub i_channel1: Option<Handle<Image>>,
     #[texture(5)]
-    i_channel2: Option<Handle<Image>>,
+    pub i_channel2: Option<Handle<Image>>,
     #[texture(6)]
-    i_channel3: Option<Handle<Image>>,
+    pub i_channel3: Option<Handle<Image>>,
 
-    fragment_shader: Handle<Shader>,
+    pub fragment_shader: Handle<Shader>,
 }
 
 impl ShadertoyMaterial {
-    pub fn load_shader(_glsl: &str) -> Result<Shader, BevyError> {
+    pub fn load_shader(shader_glsl: &str) -> Result<Shader, BevyError> {
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options::from(naga::ShaderStage::Fragment);
-        //XXX append _glsl to FRAGMENT_HARNESS_GLSL
-        let module = frontend.parse(&options, FRAGMENT_HARNESS_GLSL)?;
+        let glsl_source = format!("{FRAGMENT_HARNESS_GLSL}\n{shader_glsl}");
+        let module = frontend.parse(&options, &glsl_source)?;
 
         let module_info: naga::valid::ModuleInfo = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),

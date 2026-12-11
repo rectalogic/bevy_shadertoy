@@ -27,26 +27,9 @@ layout(set = 0, binding = 6) uniform texture2D iChannel3_tex;
 #define iChannel2 sampler2D(iChannel2_tex, texture_sampler)
 #define iChannel3 sampler2D(iChannel3_tex, texture_sampler)
 
-// ================================================
-// USER SHADER SOURCE STARTS HERE
-// ================================================
-
-void mainImage(out vec4 fragColor, in vec2 fragCoord)
-{
-    vec2 uv = fragCoord / iResolution.xy;
-
-    vec3 col = 0.5 + 0.5 * cos(
-        iTime + uv.xyx + vec3(0.0, 2.0, 4.0)
-    ) + texture(iChannel0, uv).rgb;
-
-    fragColor = vec4(col, 1.0);
-}
-
-// ================================================
-// SHADERTOY HARNESS ENTRY POINT
-// ================================================
-
 void main()
 {
     mainImage(st_FragColor, gl_FragCoord.xy);
 }
+
+// APPEND SHADERTOY SOURCE HERE
