@@ -7,5 +7,5 @@ edition = "2024"
 debug = ["bevy/debug"]
 
 [dependencies]
-bevy = { workspace=true, features = ["3d"] }
+bevy = { workspace=true, features = ["2d"] }
 naga = { workspace=true, features=["glsl-in", "wgsl-out"] }
