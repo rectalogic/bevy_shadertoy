@@ -109,8 +109,12 @@ fn update_uniforms(
     let now = time.elapsed_secs();
     for shadertoy in &shadertoys {
         if let Some(mut material) = materials.get_mut(&shadertoy.0) {
-            material.uniforms.i_resolution =
-                Vec3::new(window.resolution.width(), window.resolution.height(), 1.0);
+            // gl_FragCoord is physical pixels, so i_resolution should be too
+            material.uniforms.i_resolution = Vec3::new(
+                window.resolution.physical_width() as f32,
+                window.resolution.physical_height() as f32,
+                1.0,
+            );
             material.uniforms.i_time = now;
             material.uniforms.i_time_delta = time.delta_secs();
             material.uniforms.i_frame += 1;

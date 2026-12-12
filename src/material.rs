@@ -105,9 +105,6 @@ impl Material2d for ShadertoyMaterial {
         _layout: &MeshVertexBufferLayoutRef,
         key: Material2dKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        // Clear vertex buffers for the vertex-less fullscreen triangle
-        descriptor.vertex.buffers.clear();
-
         // Point the fragment stage at this material's dynamically generated WGSL shader
         if let Some(fragment) = descriptor.fragment.as_mut() {
             fragment.shader = key.bind_group_data.fragment_shader.clone();

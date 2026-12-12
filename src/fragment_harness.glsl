@@ -31,5 +31,5 @@ layout(set = 2, binding = 6) uniform texture2D iChannel3_tex;
 
 void main()
 {
-    mainImage(st_FragColor, gl_FragCoord.xy);
+    mainImage(st_FragColor, vec2(gl_FragCoord.x, iResolution.y - gl_FragCoord.y));
 }
