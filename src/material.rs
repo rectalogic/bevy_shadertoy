@@ -21,7 +21,7 @@ const DEFAULT_SHADERTOY_FRAG: Handle<Shader> = uuid_handle!("11111111-2222-3333-
 static FRAGMENT_HARNESS_GLSL: &str = include_str!("fragment_harness.glsl");
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct ShadertoyMaterialKey {
+pub struct ShadertoyMaterialKey {
     fragment_shader: Handle<Shader>,
 }
 

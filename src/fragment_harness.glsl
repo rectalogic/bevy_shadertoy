@@ -10,7 +10,7 @@ layout(set = 0, binding = 2) uniform ShadertoyUniforms {
     float iTimeDelta;
     float iFrameRate;
     int iFrame;
-    float iChannelTime[4];
+    vec4 iChannelTime;
     vec3 iChannelResolution[4];
     vec4 iMouse;
     vec4 iDate;
