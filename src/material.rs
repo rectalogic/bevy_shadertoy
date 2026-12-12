@@ -1,7 +1,7 @@
 use bevy::{
-    asset::{RenderAssetUsages, uuid_handle},
+    asset::{embedded_asset, uuid_handle},
     material::{descriptor::RenderPipelineDescriptor, specialize::SpecializedMeshPipelineError},
-    mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
+    mesh::MeshVertexBufferLayoutRef,
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
@@ -13,11 +13,13 @@ pub struct ShadertoyMaterialPlugin;
 
 impl Plugin for ShadertoyMaterialPlugin {
     fn build(&self, app: &mut App) {
+        embedded_asset!(app, "vertex.wesl");
         app.add_plugins(Material2dPlugin::<ShadertoyMaterial>::default());
     }
 }
 
-const DEFAULT_SHADERTOY_FRAG: Handle<Shader> = uuid_handle!("11111111-2222-3333-4444-555555555555");
+const SHADER_HANDLE_PLACEHOLDER: Handle<Shader> =
+    uuid_handle!("a49ed9bd-c969-470e-925a-a7bbe5b86aec");
 static FRAGMENT_HARNESS_GLSL: &str = include_str!("fragment_harness.glsl");
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -69,7 +71,7 @@ impl ShadertoyMaterial {
     pub fn load_shader(shader_glsl: &str) -> Result<Shader, BevyError> {
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options::from(naga::ShaderStage::Fragment);
-        let glsl_source = format!("{FRAGMENT_HARNESS_GLSL}\n{shader_glsl}");
+        let glsl_source = FRAGMENT_HARNESS_GLSL.replace("{SHADERTOY_GLSL}", shader_glsl);
         let module = frontend.parse(&options, &glsl_source)?;
 
         let module_info: naga::valid::ModuleInfo = naga::valid::Validator::new(
@@ -94,7 +96,7 @@ impl Material2d for ShadertoyMaterial {
     }
 
     fn fragment_shader() -> ShaderRef {
-        DEFAULT_SHADERTOY_FRAG.into()
+        SHADER_HANDLE_PLACEHOLDER.into()
     }
 
     fn specialize(

@@ -2,7 +2,10 @@ use std::collections::VecDeque;
 
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
 use bevy::{
-    asset::RenderAssetUsages, ecs::template::TemplateContext, mesh::PrimitiveTopology, prelude::*,
+    asset::{HandleTemplate, RenderAssetUsages},
+    ecs::template::OptionTemplate,
+    mesh::PrimitiveTopology,
+    prelude::*,
     window::PrimaryWindow,
 };
 
@@ -10,91 +13,92 @@ pub struct ShadertoyPlugin;
 
 impl Plugin for ShadertoyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, update);
+        app.add_systems(Update, update_uniforms)
+            .add_observer(on_insert_shadertoy);
     }
 }
 
-#[derive(SceneComponent, Clone, Default)]
-#[scene(ShadertoyProps)]
-pub struct Shadertoy;
-
-#[derive(Default)]
-pub struct ShadertoyProps {
+#[derive(Component, Default, FromTemplate)]
+pub struct Shadertoy {
     pub shader: String,
-    pub i_channels: [Option<Handle<Image>>; 4],
+    #[template(OptionTemplate<HandleTemplate<Image>>)]
+    pub i_channel0: Option<Handle<Image>>,
+    #[template(OptionTemplate<HandleTemplate<Image>>)]
+    pub i_channel1: Option<Handle<Image>>,
+    #[template(OptionTemplate<HandleTemplate<Image>>)]
+    pub i_channel2: Option<Handle<Image>>,
+    #[template(OptionTemplate<HandleTemplate<Image>>)]
+    pub i_channel3: Option<Handle<Image>>,
 }
 
-impl Shadertoy {
-    fn scene(props: ShadertoyProps) -> Box<dyn Scene> {
-        // 3-vertex dummy mesh (drives the fullscreen triangle vertex shader)
-        let mut mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        );
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0; 3]; 3]);
+fn on_insert_shadertoy(
+    event: On<Insert<Shadertoy>>,
+    shadertoys: Query<&Shadertoy>,
+    images: Res<Assets<Image>>,
+    mut shaders: ResMut<Assets<Shader>>,
+    mut commands: Commands,
+) -> Result {
+    // 3-vertex dummy mesh (drives the fullscreen triangle vertex shader)
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0; 3]; 3]);
 
-        match ShadertoyMaterial::load_shader(&props.shader) {
-            Ok(shader) => {
-                let template_closure = move |ctx: &mut TemplateContext| {
-                    let now = time::UtcDateTime::now();
-                    let images = ctx.resource::<Assets<Image>>();
-                    let channel_resolutions: [Vec3; 4] = props
-                        .i_channels
-                        .iter()
-                        .map(|channel| {
-                            if let Some(handle) = channel
-                                && let Some(image) = images.get(handle)
-                            {
-                                (image.size_f32(), 1.0).into()
-                            } else {
-                                Vec3::ZERO
-                            }
-                        })
-                        .collect::<Vec<Vec3>>()
-                        .try_into()
-                        .expect("array 4");
-                    let shader = ctx.resource_mut::<Assets<Shader>>().add(shader.clone());
-                    let material = ShadertoyMaterial {
-                        fragment_shader: shader,
-                        i_channel0: props.i_channels[0].clone(),
-                        i_channel1: props.i_channels[1].clone(),
-                        i_channel2: props.i_channels[2].clone(),
-                        i_channel3: props.i_channels[3].clone(),
-                        uniforms: ShadertoyUniforms {
-                            i_channel_resolution: channel_resolutions,
-                            i_date: Vec4::new(
-                                now.year() as f32,
-                                now.month() as u8 as f32,
-                                now.day() as f32,
-                                now.time().hour() as f32 * 60. * 60.
-                                    + now.time().minute() as f32 * 60.
-                                    + now.time().second() as f32,
-                            ),
-                            ..default()
-                        },
-                    };
-                    let handle = ctx
-                        .resource_mut::<Assets<ShadertoyMaterial>>()
-                        .add(material);
-                    Ok(MeshMaterial2d(handle))
-                };
+    // XXX handle errors, insert UI message
+    let shadertoy = shadertoys.get(event.entity)?;
+    let shader = ShadertoyMaterial::load_shader(&shadertoy.shader)?;
 
-                bsn! {
-                    Mesh2d(asset_value(mesh))
-                    template(template_closure)
-                }
-                .into()
-            }
-            Err(e) => {
-                error!("Failed to load shader: {e:?}");
-                //XXX render fullscreen UI label with error
-                bsn! {}.into()
-            }
+    let now = time::UtcDateTime::now();
+    let channel_resolutions: [Vec3; 4] = [
+        &shadertoy.i_channel0,
+        &shadertoy.i_channel1,
+        &shadertoy.i_channel2,
+        &shadertoy.i_channel3,
+    ]
+    .iter()
+    .map(|channel| {
+        if let Some(handle) = channel
+            && let Some(image) = images.get(handle)
+        {
+            (image.size_f32(), 1.0).into()
+        } else {
+            Vec3::ZERO
         }
-    }
+    })
+    .collect::<Vec<Vec3>>()
+    .try_into()
+    .expect("length 4");
+
+    let shader = shaders.add(shader);
+    let material = ShadertoyMaterial {
+        fragment_shader: shader,
+        i_channel0: shadertoy.i_channel0.clone(),
+        i_channel1: shadertoy.i_channel1.clone(),
+        i_channel2: shadertoy.i_channel2.clone(),
+        i_channel3: shadertoy.i_channel3.clone(),
+        uniforms: ShadertoyUniforms {
+            i_channel_resolution: channel_resolutions,
+            i_date: Vec4::new(
+                now.year() as f32,
+                now.month() as u8 as f32,
+                now.day() as f32,
+                now.time().hour() as f32 * 60. * 60.
+                    + now.time().minute() as f32 * 60.
+                    + now.time().second() as f32,
+            ),
+            ..default()
+        },
+    };
+
+    commands.entity(event.entity).apply_scene(bsn! {
+        Mesh2d(asset_value(mesh))
+        MeshMaterial2d::<ShadertoyMaterial>(asset_value(material))
+    });
+    Ok(())
 }
 
-fn update(
+fn update_uniforms(
     shadertoys: Query<&MeshMaterial2d<ShadertoyMaterial>>,
     time: Res<Time>,
     mut frame_timestamps: Local<VecDeque<f32>>,

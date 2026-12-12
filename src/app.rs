@@ -30,8 +30,8 @@ fn setup(mut commands: Commands) {
     commands.spawn_scene_list(bsn_list! {
         Camera2d
         --
-        @Shadertoy {
-            @shader: shader
+        Shadertoy {
+            shader: shader
         }
     })
 }
