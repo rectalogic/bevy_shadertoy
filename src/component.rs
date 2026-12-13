@@ -125,7 +125,7 @@ fn update_uniforms(
             }
             material.uniforms.i_frame_rate = frame_timestamps.len() as f32;
 
-            if let Some(cursor) = window.cursor_position() {
+            if let Some(cursor) = window.physical_cursor_position() {
                 if buttons.just_pressed(MouseButton::Left) {
                     material.uniforms.i_mouse.z = cursor.x;
                     material.uniforms.i_mouse.w = cursor.y;
