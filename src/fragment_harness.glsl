@@ -2,9 +2,20 @@
 
 layout(location=0) out vec4 st_FragColor;
 
-layout(set = 2, binding = 1) uniform sampler texture_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 1) uniform sampler texture_sampler;
 
-layout(set = 2, binding = 2) uniform ShadertoyUniforms {
+struct Gamepad {
+    vec4  stick[2];
+    vec4  buttons;
+    vec2  bumper;
+    vec2  trigger;
+    vec4  dpad;
+    vec2  controls;
+    float home;
+    float connected;
+};
+
+layout(set = MATERIAL_BIND_GROUP, binding = 2) uniform ShadertoyUniforms {
     vec3 iResolution;
     float iTime;
     float iTimeDelta;
@@ -15,12 +26,13 @@ layout(set = 2, binding = 2) uniform ShadertoyUniforms {
     vec4 iMouse;
     vec4 iDate;
     float iSampleRate;
+    Gamepad iGamepad;
 };
 
-layout(set = 2, binding = 3) uniform texture2D iChannel0_tex;
-layout(set = 2, binding = 4) uniform texture2D iChannel1_tex;
-layout(set = 2, binding = 5) uniform texture2D iChannel2_tex;
-layout(set = 2, binding = 6) uniform texture2D iChannel3_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 3) uniform texture2D iChannel0_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 4) uniform texture2D iChannel1_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 5) uniform texture2D iChannel2_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 6) uniform texture2D iChannel3_tex;
 
 #define iChannel0 sampler2D(iChannel0_tex, texture_sampler)
 #define iChannel1 sampler2D(iChannel1_tex, texture_sampler)

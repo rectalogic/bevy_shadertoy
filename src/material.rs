@@ -5,7 +5,10 @@ use bevy::{
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
-    sprite_render::{Material2d, Material2dKey, Material2dPipeline, Material2dPlugin},
+    sprite_render::{
+        MATERIAL_2D_BIND_GROUP_INDEX, Material2d, Material2dKey, Material2dPipeline,
+        Material2dPlugin,
+    },
 };
 use naga::{back::wgsl, front::glsl};
 
@@ -36,6 +39,18 @@ impl From<&ShadertoyMaterial> for ShadertoyMaterialKey {
 }
 
 #[derive(Clone, ShaderType, Default)]
+pub struct GamepadUniforms {
+    stick: [Vec4; 2],
+    buttons: Vec4,
+    bumper: Vec2,
+    trigger: Vec2,
+    dpad: Vec4,
+    controls: Vec2,
+    home: f32,
+    connected: f32,
+}
+
+#[derive(Clone, ShaderType, Default)]
 pub struct ShadertoyUniforms {
     pub i_resolution: Vec3,
     pub i_time: f32,
@@ -47,6 +62,7 @@ pub struct ShadertoyUniforms {
     pub i_mouse: Vec4,
     pub i_date: Vec4,
     pub i_sample_rate: f32,
+    pub i_gamepad: GamepadUniforms,
 }
 
 #[derive(Asset, Clone, AsBindGroup, TypePath, Default)]
@@ -70,7 +86,15 @@ pub struct ShadertoyMaterial {
 impl ShadertoyMaterial {
     pub fn load_shader(shader_glsl: &str) -> Result<Shader, BevyError> {
         let mut frontend = glsl::Frontend::default();
-        let options = glsl::Options::from(naga::ShaderStage::Fragment);
+        let options = glsl::Options {
+            stage: naga::ShaderStage::Fragment,
+            defines: [(
+                "MATERIAL_BIND_GROUP".into(),
+                MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
+            )]
+            .into_iter()
+            .collect(),
+        };
         let glsl_source = FRAGMENT_HARNESS_GLSL.replace("{SHADERTOY_GLSL}", shader_glsl);
         let module = frontend.parse(&options, &glsl_source)?;
 
