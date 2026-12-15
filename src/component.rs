@@ -47,7 +47,7 @@ fn on_insert_shadertoy(
 
     // XXX handle errors, insert UI message
     let shadertoy = shadertoys.get(event.entity)?;
-    let shader = ShadertoyMaterial::load_shader(&shadertoy.shader)?;
+    let shader = ShadertoyMaterial::load_shader(shadertoy.shader.clone(), None)?;
 
     let now = time::UtcDateTime::now();
     let channel_resolutions: [Vec3; 4] = [

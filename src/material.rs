@@ -84,19 +84,28 @@ pub struct ShadertoyMaterial {
 }
 
 impl ShadertoyMaterial {
-    pub fn load_shader(shader_glsl: &str) -> Result<Shader, BevyError> {
+    pub fn load_shader(
+        shader_glsl: String,
+        common_glsl: Option<String>,
+    ) -> Result<Shader, BevyError> {
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {
             stage: naga::ShaderStage::Fragment,
-            defines: [(
-                "MATERIAL_BIND_GROUP".into(),
-                MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
-            )]
+            defines: [
+                (
+                    "MATERIAL_BIND_GROUP".into(),
+                    MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
+                ),
+                (
+                    "SHADERTOY_COMMON_GLSL".into(),
+                    common_glsl.unwrap_or_default(),
+                ),
+                ("SHADERTOY_IMAGE_GLSL".into(), shader_glsl),
+            ]
             .into_iter()
             .collect(),
         };
-        let glsl_source = FRAGMENT_HARNESS_GLSL.replace("{SHADERTOY_GLSL}", shader_glsl);
-        let module = frontend.parse(&options, &glsl_source)?;
+        let module = frontend.parse(&options, FRAGMENT_HARNESS_GLSL)?;
 
         let module_info: naga::valid::ModuleInfo = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),

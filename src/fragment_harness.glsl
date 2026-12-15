@@ -39,7 +39,9 @@ layout(set = MATERIAL_BIND_GROUP, binding = 6) uniform texture2D iChannel3_tex;
 #define iChannel2 sampler2D(iChannel2_tex, texture_sampler)
 #define iChannel3 sampler2D(iChannel3_tex, texture_sampler)
 
-{SHADERTOY_GLSL}
+SHADERTOY_COMMON_GLSL
+
+SHADERTOY_IMAGE_GLSL
 
 void main()
 {
