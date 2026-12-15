@@ -40,14 +40,14 @@ impl From<&ShadertoyMaterial> for ShadertoyMaterialKey {
 
 #[derive(Clone, ShaderType, Default)]
 pub struct GamepadUniforms {
-    stick: [Vec4; 2],
-    buttons: Vec4,
-    bumper: Vec2,
-    trigger: Vec2,
-    dpad: Vec4,
-    controls: Vec2,
-    home: f32,
-    connected: f32,
+    pub stick: [Vec4; 2],
+    pub buttons: Vec4,
+    pub bumper: Vec2,
+    pub trigger: Vec2,
+    pub dpad: Vec4,
+    pub controls: Vec2,
+    pub home: f32,
+    pub connected: f32,
 }
 
 #[derive(Clone, ShaderType, Default)]

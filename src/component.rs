@@ -104,40 +104,105 @@ fn update_uniforms(
     mut frame_timestamps: Local<VecDeque<f32>>,
     window: Single<&Window, With<PrimaryWindow>>,
     buttons: Res<ButtonInput<MouseButton>>,
+    gamepads: Query<&Gamepad>,
     mut materials: ResMut<Assets<ShadertoyMaterial>>,
 ) {
     let now = time.elapsed_secs();
+    // gl_FragCoord is physical pixels, so i_resolution should be too
+    let resolution = Vec3::new(
+        window.resolution.physical_width() as f32,
+        window.resolution.physical_height() as f32,
+        1.0,
+    );
+    frame_timestamps.push_back(now);
+    while frame_timestamps.front().is_some_and(|&t| now - t >= 1.0) {
+        frame_timestamps.pop_front();
+    }
+    let frame_rate = frame_timestamps.len() as f32;
+    let gamepad = gamepads.iter().next();
     for shadertoy in &shadertoys {
         if let Some(mut material) = materials.get_mut(&shadertoy.0) {
-            // gl_FragCoord is physical pixels, so i_resolution should be too
-            material.uniforms.i_resolution = Vec3::new(
-                window.resolution.physical_width() as f32,
-                window.resolution.physical_height() as f32,
-                1.0,
-            );
+            material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
             material.uniforms.i_time_delta = time.delta_secs();
             material.uniforms.i_frame += 1;
+            material.uniforms.i_frame_rate = frame_rate;
 
-            frame_timestamps.push_back(now);
-            while frame_timestamps.front().is_some_and(|&t| now - t >= 1.0) {
-                frame_timestamps.pop_front();
-            }
-            material.uniforms.i_frame_rate = frame_timestamps.len() as f32;
+            let cursor_info = if let Some(cursor) = window.physical_cursor_position() {
+                Some((
+                    cursor,
+                    buttons.just_pressed(MouseButton::Left),
+                    buttons.pressed(MouseButton::Left),
+                ))
+            } else {
+                gamepad.map(|gamepad| {
+                    (
+                        ((gamepad.left_stick() + 1.0) / 2.0 * vec2(1.0, -1.0)) * resolution.xy(),
+                        gamepad.just_pressed(GamepadButton::LeftThumb),
+                        gamepad.pressed(GamepadButton::LeftThumb),
+                    )
+                })
+            };
 
-            if let Some(cursor) = window.physical_cursor_position() {
-                if buttons.just_pressed(MouseButton::Left) {
+            if let Some((cursor, just_pressed, pressed)) = cursor_info {
+                if just_pressed {
                     material.uniforms.i_mouse.z = cursor.x;
                     material.uniforms.i_mouse.w = cursor.y;
                 }
-                if buttons.pressed(MouseButton::Left) {
+                if pressed {
                     material.uniforms.i_mouse.x = cursor.x;
                     material.uniforms.i_mouse.y = cursor.y;
                 } else {
                     material.uniforms.i_mouse.z = -material.uniforms.i_mouse.z.abs();
                     material.uniforms.i_mouse.w = -material.uniforms.i_mouse.w.abs();
                 }
+            };
+
+            if let Some(gamepad) = gamepad {
+                material.uniforms.i_gamepad.stick[0] = stick(gamepad, GamepadButton::LeftThumb);
+                material.uniforms.i_gamepad.stick[1] = stick(gamepad, GamepadButton::RightThumb);
+                material.uniforms.i_gamepad.buttons = vec4(
+                    bool(gamepad.pressed(GamepadButton::South)),
+                    bool(gamepad.pressed(GamepadButton::East)),
+                    bool(gamepad.pressed(GamepadButton::West)),
+                    bool(gamepad.pressed(GamepadButton::North)),
+                );
+                material.uniforms.i_gamepad.bumper = vec2(
+                    bool(gamepad.pressed(GamepadButton::LeftTrigger2)),
+                    bool(gamepad.pressed(GamepadButton::RightTrigger2)),
+                );
+                material.uniforms.i_gamepad.trigger = vec2(
+                    bool(gamepad.pressed(GamepadButton::LeftTrigger)),
+                    bool(gamepad.pressed(GamepadButton::RightTrigger)),
+                );
+                material.uniforms.i_gamepad.dpad = vec4(
+                    bool(gamepad.pressed(GamepadButton::DPadUp)),
+                    bool(gamepad.pressed(GamepadButton::DPadDown)),
+                    bool(gamepad.pressed(GamepadButton::DPadLeft)),
+                    bool(gamepad.pressed(GamepadButton::DPadRight)),
+                );
+                material.uniforms.i_gamepad.controls = vec2(
+                    bool(gamepad.pressed(GamepadButton::Start)),
+                    bool(gamepad.pressed(GamepadButton::Select)),
+                );
+                material.uniforms.i_gamepad.home = bool(gamepad.pressed(GamepadButton::Mode));
+                material.uniforms.i_gamepad.connected = 1.0;
+            } else {
+                material.uniforms.i_gamepad.connected = 1.0;
             }
         }
     }
+}
+
+fn bool(b: bool) -> f32 {
+    if b { 1.0 } else { 0.0 }
+}
+
+fn stick(gamepad: &Gamepad, button: GamepadButton) -> Vec4 {
+    let stick = match button {
+        GamepadButton::LeftThumb => gamepad.left_stick(),
+        GamepadButton::RightThumb => gamepad.right_stick(),
+        _ => unreachable!(),
+    };
+    Vec4::from((stick, bool(gamepad.pressed(button)), 0.0))
 }
