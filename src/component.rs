@@ -1,13 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
-use bevy::{
-    asset::{HandleTemplate, RenderAssetUsages},
-    ecs::template::OptionTemplate,
-    mesh::PrimitiveTopology,
-    prelude::*,
-    window::PrimaryWindow,
-};
+use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*, window::PrimaryWindow};
 
 pub struct ShadertoyPlugin;
 
@@ -18,17 +12,11 @@ impl Plugin for ShadertoyPlugin {
     }
 }
 
-#[derive(Component, Default, FromTemplate)]
+#[derive(Component, Default, Clone)]
 pub struct Shadertoy {
     pub shader: String,
-    #[template(OptionTemplate<HandleTemplate<Image>>)]
-    pub i_channel0: Option<Handle<Image>>,
-    #[template(OptionTemplate<HandleTemplate<Image>>)]
-    pub i_channel1: Option<Handle<Image>>,
-    #[template(OptionTemplate<HandleTemplate<Image>>)]
-    pub i_channel2: Option<Handle<Image>>,
-    #[template(OptionTemplate<HandleTemplate<Image>>)]
-    pub i_channel3: Option<Handle<Image>>,
+    pub common: Option<String>,
+    pub channels: [Option<Handle<Image>>; 4],
 }
 
 fn on_insert_shadertoy(
@@ -47,36 +35,33 @@ fn on_insert_shadertoy(
 
     // XXX handle errors, insert UI message
     let shadertoy = shadertoys.get(event.entity)?;
-    let shader = ShadertoyMaterial::load_shader(shadertoy.shader.clone(), None)?;
+    let shader =
+        ShadertoyMaterial::load_shader(shadertoy.shader.clone(), shadertoy.common.clone())?;
 
     let now = time::UtcDateTime::now();
-    let channel_resolutions: [Vec3; 4] = [
-        &shadertoy.i_channel0,
-        &shadertoy.i_channel1,
-        &shadertoy.i_channel2,
-        &shadertoy.i_channel3,
-    ]
-    .iter()
-    .map(|channel| {
-        if let Some(handle) = channel
-            && let Some(image) = images.get(handle)
-        {
-            (image.size_f32(), 1.0).into()
-        } else {
-            Vec3::ZERO
-        }
-    })
-    .collect::<Vec<Vec3>>()
-    .try_into()
-    .expect("length 4");
+    let channel_resolutions: [Vec3; 4] = shadertoy
+        .channels
+        .iter()
+        .map(|channel| {
+            if let Some(handle) = channel
+                && let Some(image) = images.get(handle)
+            {
+                (image.size_f32(), 1.0).into()
+            } else {
+                Vec3::ZERO
+            }
+        })
+        .collect::<Vec<Vec3>>()
+        .try_into()
+        .expect("length 4");
 
     let shader = shaders.add(shader);
     let material = ShadertoyMaterial {
         fragment_shader: shader,
-        i_channel0: shadertoy.i_channel0.clone(),
-        i_channel1: shadertoy.i_channel1.clone(),
-        i_channel2: shadertoy.i_channel2.clone(),
-        i_channel3: shadertoy.i_channel3.clone(),
+        i_channel0: shadertoy.channels[0].clone(),
+        i_channel1: shadertoy.channels[1].clone(),
+        i_channel2: shadertoy.channels[2].clone(),
+        i_channel3: shadertoy.channels[3].clone(),
         uniforms: ShadertoyUniforms {
             i_channel_resolution: channel_resolutions,
             i_date: Vec4::new(

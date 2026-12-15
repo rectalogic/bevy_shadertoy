@@ -7,7 +7,8 @@ edition = "2024"
 debug = ["bevy/debug"]
 
 [dependencies]
-bevy = { workspace=true, features = ["2d"] }
+bevy = { workspace=true, features = ["2d", "https"] }
+ureq = { version = "3", default-features = false, features = ["gzip", "brotli"] }
 naga = { workspace=true, features=["glsl-in", "wgsl-out"] }
 time = "0.3.55"
 serde = { version = "1", features = ["derive"] }
