@@ -1,4 +1,7 @@
-use bevy::{asset::io::web::WebAssetPlugin, prelude::*};
+use bevy::{
+    asset::{UnapprovedPathMode, io::web::WebAssetPlugin},
+    prelude::*,
+};
 use shadertoy::AppPlugin;
 
 fn main() {
@@ -10,6 +13,10 @@ fn main() {
                         resolution: (640, 480).into(),
                         ..default()
                     }),
+                    ..default()
+                })
+                .set(AssetPlugin {
+                    unapproved_path_mode: UnapprovedPathMode::Allow,
                     ..default()
                 })
                 .set(WebAssetPlugin {

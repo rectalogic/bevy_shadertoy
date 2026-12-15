@@ -1,6 +1,7 @@
 // https://github.com/repi/shadertoy-browser/blob/master/shadertoy/src/types.rs
 
 use bevy::{
+    asset::{AssetLoader, LoadContext, io::Reader},
     ecs::bevy_error,
     image::{ImageAddressMode, ImageFilterMode, ImageSamplerDescriptor},
     prelude::*,
@@ -8,9 +9,53 @@ use bevy::{
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::str::FromStr;
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct ShaderModelPlugin;
+
+impl Plugin for ShaderModelPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_asset::<ShaderModel>()
+            .init_asset_loader::<ShaderModelAssetLoader>();
+    }
+}
+
+#[derive(Default, TypePath)]
+struct ShaderModelAssetLoader;
+
+#[non_exhaustive]
+#[derive(Debug, thiserror::Error)]
+enum ShaderModelAssetLoaderError {
+    /// A serde Error
+    #[error("Could not load file: {0}")]
+    Json(#[from] serde_json::Error),
+    /// An [IO](std::io) Error
+    #[error("Could not load file: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+impl AssetLoader for ShaderModelAssetLoader {
+    type Asset = ShaderModel;
+    type Settings = ();
+    type Error = ShaderModelAssetLoaderError;
+
+    async fn load(
+        &self,
+        reader: &mut dyn Reader,
+        _settings: &(),
+        _load_context: &mut LoadContext<'_>,
+    ) -> Result<Self::Asset, Self::Error> {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).await?;
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["json"]
+    }
+}
+
+#[derive(Asset, TypePath, Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
-pub struct Shader {
+pub struct ShaderModel {
     pub ver: String,
     pub info: ShaderInfo,
     pub renderpass: Vec<RenderPass>,
@@ -18,20 +63,23 @@ pub struct Shader {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
-#[serde(rename_all = "camelCase")]
 pub struct ShaderInfo {
     pub id: String,
-    pub date: String,
+    pub date_published: u64,
+    pub date_created: u64,
     pub viewed: u64,
     pub name: String,
-    pub username: String,
     pub description: String,
     pub likes: u64,
-    pub published: u64,
-    pub flags: u64,
+    pub published: String,
+    pub ai_disclosure: u64,
+    pub license: u64,
+    #[serde(rename = "usePreview")]
+    pub use_preview: u64,
     pub tags: Vec<String>,
     pub hasliked: u64,
-    pub use_preview: u64,
+    pub parentid: String,
+    pub parentname: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -72,7 +120,7 @@ pub struct Sampler {
     #[serde(deserialize_with = "bool_from_string")]
     pub vflip: bool,
     #[serde(deserialize_with = "bool_from_string")]
-    pub srgb: bool, //XXX if false use TextureFormat::Rgba8Unorm else TextureFormat::Rgba8UnormSrgb
+    pub srgb: bool,
     pub internal: String,
     anisotropy: u16,
 }

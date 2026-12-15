@@ -1,6 +1,6 @@
 use crate::{
     component::Shadertoy,
-    model::{RenderPass, Shader},
+    model::{RenderPass, ShaderModel},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -15,13 +15,11 @@ pub struct LoaderPlugin;
 
 impl Plugin for LoaderPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup);
+        app.add_systems(
+            Update,
+            spawn_shader.run_if(on_message::<AssetEvent<ShaderModel>>),
+        );
     }
-}
-
-#[derive(Component, Clone, Default)]
-pub struct Loader {
-    pub shader: Shader,
 }
 
 #[derive(Component, Clone)]
@@ -32,38 +30,44 @@ pub struct ShaderOf(Entity);
 #[relationship_target(relationship = ShaderOf, linked_spawn)]
 pub struct MainShader(Vec<Entity>);
 
-fn setup(
+fn spawn_shader(
+    mut events: MessageReader<AssetEvent<ShaderModel>>,
+    shader_models: Res<Assets<ShaderModel>>,
+    main_shaders: Query<Entity, With<MainShader>>,
     mut commands: Commands,
-    loader: Single<(Entity, &Loader)>,
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
 ) -> Result<()> {
-    let (loader_entity, loader) = *loader;
+    let Some(shader) = events.read().find_map(|e| match *e {
+        AssetEvent::Added { id } => shader_models.get(id),
+        _ => None,
+    }) else {
+        return Ok(());
+    };
+    for e in main_shaders {
+        commands.entity(e).despawn();
+    }
 
-    let main_renderpass = loader
-        .shader
+    let main_renderpass = shader
         .renderpass
         .iter()
         .find(|&renderpass| renderpass.r#type == "image")
         .ok_or("No main shader")?;
 
-    let common_glsl = loader
-        .shader
+    let common_glsl = shader
         .renderpass
         .iter()
         .find(|&renderpass| renderpass.r#type == "common")
         .map(|renderpass| &renderpass.code)
         .cloned();
 
-    let mut renderpass_ids: HashSet<&String> = loader
-        .shader
+    let mut renderpass_ids: HashSet<&String> = shader
         .renderpass
         .iter()
         .map(|renderpass| &renderpass.outputs[0].id)
         .collect();
 
-    let inputs: HashMap<&String, Handle<Image>> = loader
-        .shader
+    let inputs: HashMap<&String, Handle<Image>> = shader
         .renderpass
         .iter()
         .flat_map(|renderpass| renderpass.inputs.iter())
@@ -103,8 +107,7 @@ fn setup(
             build_shadertoy(main_renderpass, common_glsl.clone(), &inputs),
         ))
         .with_related_entities::<ShaderOf>(|spawner| {
-            for renderpass in loader
-                .shader
+            for renderpass in shader
                 .renderpass
                 .iter()
                 .filter(|renderpass| renderpass.r#type == "buffer")
@@ -126,7 +129,6 @@ fn setup(
             }
         });
 
-    commands.entity(loader_entity).despawn();
     Ok(())
 }
 
