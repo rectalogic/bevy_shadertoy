@@ -68,16 +68,19 @@ pub struct ShadertoyUniforms {
 #[derive(Asset, Clone, AsBindGroup, TypePath, Default)]
 #[bind_group_data(ShadertoyMaterialKey)]
 pub struct ShadertoyMaterial {
-    #[uniform(2)]
+    #[uniform(1)]
     pub uniforms: ShadertoyUniforms,
-    #[sampler(1)]
-    #[texture(3)]
+    #[texture(2)]
+    #[sampler(3)]
     pub i_channel0: Option<Handle<Image>>,
     #[texture(4)]
+    #[sampler(5)]
     pub i_channel1: Option<Handle<Image>>,
-    #[texture(5)]
-    pub i_channel2: Option<Handle<Image>>,
     #[texture(6)]
+    #[sampler(7)]
+    pub i_channel2: Option<Handle<Image>>,
+    #[texture(8)]
+    #[sampler(9)]
     pub i_channel3: Option<Handle<Image>>,
 
     pub fragment_shader: Handle<Shader>,

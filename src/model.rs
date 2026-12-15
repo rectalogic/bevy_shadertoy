@@ -8,7 +8,7 @@ use bevy::{
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::str::FromStr;
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Shader {
     pub ver: String,
@@ -16,7 +16,7 @@ pub struct Shader {
     pub renderpass: Vec<RenderPass>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 #[serde(rename_all = "camelCase")]
 pub struct ShaderInfo {
@@ -34,7 +34,7 @@ pub struct ShaderInfo {
     pub use_preview: u64,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenderPass {
     pub inputs: Vec<RenderPassInput>,
@@ -45,7 +45,7 @@ pub struct RenderPass {
     pub r#type: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenderPassInput {
     pub id: String,
@@ -57,14 +57,14 @@ pub struct RenderPassInput {
     pub published: u64,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenderPassOutput {
     pub id: String,
     pub channel: u64,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Sampler {
     filter: String,
