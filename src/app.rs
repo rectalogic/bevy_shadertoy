@@ -21,10 +21,14 @@ impl Plugin for AppPlugin {
 
     fn finish(&self, app: &mut App) {
         if let Some(path) = std::env::args().nth(1) {
-            let _ = app
-                .world()
-                .resource::<AssetServer>()
-                .load::<ShaderModel>(path);
+            app.insert_resource(ShaderHandle(Some(
+                app.world()
+                    .resource::<AssetServer>()
+                    .load::<ShaderModel>(path),
+            )));
         }
     }
 }
+
+#[derive(Resource, Clone, Debug)]
+pub struct ShaderHandle(pub Option<Handle<ShaderModel>>);

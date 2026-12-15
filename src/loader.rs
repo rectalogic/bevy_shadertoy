@@ -1,4 +1,5 @@
 use crate::{
+    app::ShaderHandle,
     component::Shadertoy,
     model::{RenderPass, ShaderModel},
 };
@@ -31,19 +32,20 @@ pub struct ShaderOf(Entity);
 pub struct MainShader(Vec<Entity>);
 
 fn spawn_shader(
-    mut events: MessageReader<AssetEvent<ShaderModel>>,
+    mut shader_handle: ResMut<ShaderHandle>,
     shader_models: Res<Assets<ShaderModel>>,
     main_shaders: Query<Entity, With<MainShader>>,
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
 ) -> Result<()> {
-    let Some(shader) = events.read().find_map(|e| match *e {
-        AssetEvent::Added { id } => shader_models.get(id),
-        _ => None,
-    }) else {
+    let Some(ref handle) = shader_handle.0 else {
         return Ok(());
     };
+    let Some(shader) = shader_models.get(handle) else {
+        return Ok(());
+    };
+    shader_handle.0 = None;
     for e in main_shaders {
         commands.entity(e).despawn();
     }
