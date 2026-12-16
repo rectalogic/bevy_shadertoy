@@ -92,18 +92,7 @@ impl ShadertoyMaterial {
     pub fn load_shader(shadertoy: &Shadertoy) -> Result<Shader, BevyError> {
         let shader_glsl = shadertoy.shader.clone();
         let common_glsl = shadertoy.common.clone();
-        let mut defines: Vec<(String, String)> = shadertoy
-            .channels
-            .iter()
-            .enumerate()
-            .map(|(index, channel)| {
-                (
-                    format!("VFLIP{index}"),
-                    channel.as_ref().is_none_or(|c| c.vflip).to_string(),
-                )
-            })
-            .collect();
-        defines.extend_from_slice(&[
+        let defines = [
             (
                 "MATERIAL_BIND_GROUP".into(),
                 MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
@@ -113,7 +102,7 @@ impl ShadertoyMaterial {
                 common_glsl.unwrap_or_default(),
             ),
             ("SHADERTOY_IMAGE_GLSL".into(), shader_glsl),
-        ]);
+        ];
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {
             stage: naga::ShaderStage::Fragment,

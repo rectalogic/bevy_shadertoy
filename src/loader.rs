@@ -81,7 +81,6 @@ fn spawn_shader(
             };
             let image_handle = if renderpass_ids.remove(&input.id) {
                 let mut image = Image::new_target_texture(0, 0, format, None);
-                //XXX honor vflip
                 if let Ok(sampler) = input.sampler.clone().try_into() {
                     image.sampler = ImageSampler::Descriptor(sampler);
                 }

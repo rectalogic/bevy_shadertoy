@@ -15,7 +15,7 @@ impl Plugin for ShadertoyPlugin {
 #[derive(Default, Clone)]
 pub struct Channel {
     pub image: Handle<Image>,
-    pub vflip: bool,
+    pub vflip: bool, // XXX not sure how to handle yet
 }
 
 #[derive(Component, Default, Clone)]
