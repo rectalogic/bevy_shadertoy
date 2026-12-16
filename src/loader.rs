@@ -63,10 +63,10 @@ fn spawn_shader(
         .map(|renderpass| &renderpass.code)
         .cloned();
 
-    let mut renderpass_ids: HashSet<&String> = shader
+    let mut renderpass_output_ids: HashSet<&String> = shader
         .renderpass
         .iter()
-        .map(|renderpass| &renderpass.outputs[0].id)
+        .filter_map(|renderpass| renderpass.outputs.first().map(|o| &o.id))
         .collect();
 
     let inputs: HashMap<&String, Channel> = shader
@@ -79,7 +79,7 @@ fn spawn_shader(
             } else {
                 TextureFormat::Rgba8Unorm
             };
-            let image_handle = if renderpass_ids.remove(&input.id) {
+            let image_handle = if renderpass_output_ids.remove(&input.id) {
                 let mut image = Image::new_target_texture(0, 0, format, None);
                 if let Ok(sampler) = input.sampler.clone().try_into() {
                     image.sampler = ImageSampler::Descriptor(sampler);
@@ -120,7 +120,9 @@ fn spawn_shader(
                     .iter()
                     .filter(|renderpass| renderpass.r#type == "buffer"),
             ) {
-                if let Some(channel) = inputs.get(&renderpass.outputs[0].id) {
+                if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
+                    && let Some(channel) = inputs.get(&output_id)
+                {
                     spawner.spawn((
                         RenderLayers::layer(layer),
                         Camera2d,

@@ -15,6 +15,7 @@ impl Plugin for ShadertoyPlugin {
 #[derive(Default, Clone)]
 pub struct Channel {
     pub image: Handle<Image>,
+    #[expect(dead_code)]
     pub vflip: bool, // XXX not sure how to handle yet
 }
 

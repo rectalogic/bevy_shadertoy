@@ -25,10 +25,10 @@ struct ShaderModelAssetLoader;
 #[derive(Debug, thiserror::Error)]
 enum ShaderModelAssetLoaderError {
     /// A serde Error
-    #[error("Could not load file: {0}")]
+    #[error("JSON error loading file: {0}")]
     Json(#[from] serde_json::Error),
     /// An [IO](std::io) Error
-    #[error("Could not load file: {0}")]
+    #[error("IO error loading file: {0}")]
     Io(#[from] std::io::Error),
 }
 
@@ -98,7 +98,6 @@ pub struct RenderPass {
 pub struct RenderPassInput {
     pub id: String,
     pub filepath: String,
-    pub src: String,
     pub r#type: String,
     pub channel: u64,
     pub sampler: Sampler,
