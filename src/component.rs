@@ -12,11 +12,17 @@ impl Plugin for ShadertoyPlugin {
     }
 }
 
+#[derive(Default, Clone)]
+pub struct Channel {
+    pub image: Handle<Image>,
+    pub vflip: bool,
+}
+
 #[derive(Component, Default, Clone)]
 pub struct Shadertoy {
     pub shader: String,
     pub common: Option<String>,
-    pub channels: [Option<Handle<Image>>; 4],
+    pub channels: [Option<Channel>; 4],
 }
 
 fn on_insert_shadertoy(
@@ -42,7 +48,7 @@ fn on_insert_shadertoy(
         .channels
         .iter()
         .map(|channel| {
-            if let Some(handle) = channel
+            if let Some(Channel { image: handle, .. }) = channel
                 && let Some(image) = images.get(handle)
             {
                 (image.size_f32(), 1.0).into()
@@ -57,10 +63,10 @@ fn on_insert_shadertoy(
     let shader = shaders.add(shader);
     let material = ShadertoyMaterial {
         fragment_shader: shader,
-        i_channel0: shadertoy.channels[0].clone(),
-        i_channel1: shadertoy.channels[1].clone(),
-        i_channel2: shadertoy.channels[2].clone(),
-        i_channel3: shadertoy.channels[3].clone(),
+        i_channel0: shadertoy.channels[0].as_ref().map(|c| c.image.clone()),
+        i_channel1: shadertoy.channels[1].as_ref().map(|c| c.image.clone()),
+        i_channel2: shadertoy.channels[2].as_ref().map(|c| c.image.clone()),
+        i_channel3: shadertoy.channels[3].as_ref().map(|c| c.image.clone()),
         uniforms: ShadertoyUniforms {
             i_channel_resolution: channel_resolutions,
             i_date: Vec4::new(

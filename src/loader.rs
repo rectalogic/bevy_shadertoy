@@ -1,6 +1,6 @@
 use crate::{
     app::ShaderHandle,
-    component::Shadertoy,
+    component::{Channel, Shadertoy},
     model::{RenderPass, ShaderModel},
 };
 use bevy::{
@@ -69,7 +69,7 @@ fn spawn_shader(
         .map(|renderpass| &renderpass.outputs[0].id)
         .collect();
 
-    let inputs: HashMap<&String, Handle<Image>> = shader
+    let inputs: HashMap<&String, Channel> = shader
         .renderpass
         .iter()
         .flat_map(|renderpass| renderpass.inputs.iter())
@@ -99,7 +99,13 @@ fn spawn_shader(
                     })
                     .load(format!("https://www.shadertoy.com{}", input.filepath))
             };
-            (&input.id, image_handle)
+            (
+                &input.id,
+                Channel {
+                    image: image_handle,
+                    vflip: input.sampler.vflip,
+                },
+            )
         })
         .collect();
 
@@ -115,7 +121,7 @@ fn spawn_shader(
                     .iter()
                     .filter(|renderpass| renderpass.r#type == "buffer"),
             ) {
-                if let Some(handle) = inputs.get(&renderpass.outputs[0].id) {
+                if let Some(channel) = inputs.get(&renderpass.outputs[0].id) {
                     spawner.spawn((
                         RenderLayers::layer(layer),
                         Camera2d,
@@ -124,7 +130,7 @@ fn spawn_shader(
                             ..default()
                         },
                         RenderTarget::Image(ImageRenderTarget {
-                            handle: handle.clone(),
+                            handle: channel.image.clone(),
                             scale_factor: 1.0,
                         }),
                         build_shadertoy(renderpass, common_glsl.clone(), &inputs),
@@ -139,9 +145,9 @@ fn spawn_shader(
 fn build_shadertoy(
     renderpass: &RenderPass,
     common_glsl: Option<String>,
-    inputs: &HashMap<&String, Handle<Image>>,
+    inputs: &HashMap<&String, Channel>,
 ) -> Shadertoy {
-    let mut channels: [Option<Handle<Image>>; 4] = [None, None, None, None];
+    let mut channels: [Option<Channel>; 4] = [None, None, None, None];
     for input in &renderpass.inputs {
         channels[input.channel as usize] = inputs.get(&input.id).cloned();
     }
