@@ -3,12 +3,12 @@
 layout(location=0) out vec4 st_FragColor;
 
 struct Gamepad {
-    vec4  stick[2];
-    vec4  buttons;
-    vec2  bumper;
-    vec2  trigger;
-    vec4  dpad;
-    vec2  controls;
+    vec4 stick[2];
+    vec4 buttons;
+    vec2 bumper;
+    vec2 trigger;
+    vec4 dpad;
+    vec2 controls;
     float home;
     float connected;
 };

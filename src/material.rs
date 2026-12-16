@@ -12,6 +12,8 @@ use bevy::{
 };
 use naga::{back::wgsl, front::glsl};
 
+use crate::component::Shadertoy;
+
 pub struct ShadertoyMaterialPlugin;
 
 impl Plugin for ShadertoyMaterialPlugin {
@@ -87,10 +89,10 @@ pub struct ShadertoyMaterial {
 }
 
 impl ShadertoyMaterial {
-    pub fn load_shader(
-        shader_glsl: String,
-        common_glsl: Option<String>,
-    ) -> Result<Shader, BevyError> {
+    pub fn load_shader(shadertoy: &Shadertoy) -> Result<Shader, BevyError> {
+        let shader_glsl = shadertoy.shader.clone();
+        let common_glsl = shadertoy.common.clone();
+
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {
             stage: naga::ShaderStage::Fragment,

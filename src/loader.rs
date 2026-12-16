@@ -5,7 +5,7 @@ use crate::{
 };
 use bevy::{
     asset::RenderAssetUsages,
-    camera::{ImageRenderTarget, RenderTarget},
+    camera::{ImageRenderTarget, RenderTarget, visibility::RenderLayers},
     image::{ImageLoaderSettings, ImageSampler},
     platform::collections::{HashMap, HashSet},
     prelude::*,
@@ -109,13 +109,15 @@ fn spawn_shader(
             build_shadertoy(main_renderpass, common_glsl.clone(), &inputs),
         ))
         .with_related_entities::<ShaderOf>(|spawner| {
-            for renderpass in shader
-                .renderpass
-                .iter()
-                .filter(|renderpass| renderpass.r#type == "buffer")
-            {
+            for (layer, renderpass) in (1usize..).zip(
+                shader
+                    .renderpass
+                    .iter()
+                    .filter(|renderpass| renderpass.r#type == "buffer"),
+            ) {
                 if let Some(handle) = inputs.get(&renderpass.outputs[0].id) {
                     spawner.spawn((
+                        RenderLayers::layer(layer),
                         Camera2d,
                         Camera {
                             order: -1, //XXX need to order based on dependencies? if A has B as input, need to render B first
