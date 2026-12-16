@@ -90,25 +90,27 @@ pub struct ShadertoyMaterial {
 
 impl ShadertoyMaterial {
     pub fn load_shader(shadertoy: &Shadertoy) -> Result<Shader, BevyError> {
-        let shader_glsl = shadertoy.shader.clone();
-        let common_glsl = shadertoy.common.clone();
-        let defines = [
-            (
-                "MATERIAL_BIND_GROUP".into(),
-                MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
-            ),
-            (
-                "SHADERTOY_COMMON_GLSL".into(),
-                common_glsl.unwrap_or_default(),
-            ),
-            ("SHADERTOY_IMAGE_GLSL".into(), shader_glsl),
-        ];
+        let shader_glsl = &shadertoy.shader;
+        let common_glsl = &shadertoy.common;
+        let defines = [(
+            "MATERIAL_BIND_GROUP".into(),
+            MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
+        )];
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {
             stage: naga::ShaderStage::Fragment,
             defines: defines.into_iter().collect(),
         };
-        let module = frontend.parse(&options, FRAGMENT_HARNESS_GLSL)?;
+
+        const SHADERTOY_COMMON_GLSL: &str = "//{SHADERTOY_COMMON_GLSL}";
+        const SHADERTOY_IMAGE_GLSL: &str = "//{SHADERTOY_IMAGE_GLSL}";
+        let harness = FRAGMENT_HARNESS_GLSL
+            .replace(
+                SHADERTOY_COMMON_GLSL,
+                common_glsl.as_deref().unwrap_or_default(),
+            )
+            .replace(SHADERTOY_IMAGE_GLSL, shader_glsl);
+        let module = frontend.parse(&options, &harness)?;
 
         let module_info: naga::valid::ModuleInfo = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
