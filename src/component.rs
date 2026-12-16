@@ -85,12 +85,29 @@ fn on_insert_shadertoy(
         .expect("length 4");
 
     let shader = shaders.add(shader);
+
+    fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
+        channel
+            .as_ref()
+            .and_then(|c| (matches!(c.r#type, ImageType::Texture)).then_some(c.image.clone()))
+    }
+
+    fn cube(channel: &Option<Channel>) -> Option<Handle<Image>> {
+        channel
+            .as_ref()
+            .and_then(|c| (matches!(c.r#type, ImageType::CubeMap)).then_some(c.image.clone()))
+    }
+
     let material = ShadertoyMaterial {
         fragment_shader: shader,
-        i_channel0: shadertoy.channels[0].as_ref().map(|c| c.image.clone()),
-        i_channel1: shadertoy.channels[1].as_ref().map(|c| c.image.clone()),
-        i_channel2: shadertoy.channels[2].as_ref().map(|c| c.image.clone()),
-        i_channel3: shadertoy.channels[3].as_ref().map(|c| c.image.clone()),
+        i_channel_tex0: tex(&shadertoy.channels[0]),
+        i_channel_tex1: tex(&shadertoy.channels[1]),
+        i_channel_tex2: tex(&shadertoy.channels[2]),
+        i_channel_tex3: tex(&shadertoy.channels[3]),
+        i_channel_cube0: cube(&shadertoy.channels[0]),
+        i_channel_cube1: cube(&shadertoy.channels[1]),
+        i_channel_cube2: cube(&shadertoy.channels[2]),
+        i_channel_cube3: cube(&shadertoy.channels[3]),
         uniforms: ShadertoyUniforms {
             i_channel_resolution: channel_resolutions,
             i_date: Vec4::new(

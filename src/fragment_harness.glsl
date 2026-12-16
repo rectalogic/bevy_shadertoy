@@ -27,14 +27,23 @@ layout(set = MATERIAL_BIND_GROUP, binding = 1) uniform ShadertoyUniforms {
     Gamepad iGamepad;
 };
 
-layout(set = MATERIAL_BIND_GROUP, binding = 2) uniform CHANNEL_UNIFORM_TYPE0 iChannel0_tex;
-layout(set = MATERIAL_BIND_GROUP, binding = 3) uniform sampler channel0_sampler;
-layout(set = MATERIAL_BIND_GROUP, binding = 4) uniform CHANNEL_UNIFORM_TYPE1 iChannel1_tex;
-layout(set = MATERIAL_BIND_GROUP, binding = 5) uniform sampler channel1_sampler;
-layout(set = MATERIAL_BIND_GROUP, binding = 6) uniform CHANNEL_UNIFORM_TYPE2 iChannel2_tex;
-layout(set = MATERIAL_BIND_GROUP, binding = 7) uniform sampler channel2_sampler;
-layout(set = MATERIAL_BIND_GROUP, binding = 8) uniform CHANNEL_UNIFORM_TYPE3 iChannel3_tex;
-layout(set = MATERIAL_BIND_GROUP, binding = 9) uniform sampler channel3_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 2) uniform texture2D iChannel0_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 3) uniform sampler channel0_tex_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 4) uniform texture2D iChannel1_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 5) uniform sampler channel1_tex_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 6) uniform texture2D iChannel2_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 7) uniform sampler channel2_tex_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 8) uniform texture2D iChannel3_tex;
+layout(set = MATERIAL_BIND_GROUP, binding = 9) uniform sampler channel3_tex_sampler;
+
+layout(set = MATERIAL_BIND_GROUP, binding = 10) uniform textureCube iChannel0_cube;
+layout(set = MATERIAL_BIND_GROUP, binding = 11) uniform sampler channel0_cube_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 12) uniform textureCube iChannel1_cube;
+layout(set = MATERIAL_BIND_GROUP, binding = 13) uniform sampler channel1_cube_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 14) uniform textureCube iChannel2_cube;
+layout(set = MATERIAL_BIND_GROUP, binding = 15) uniform sampler channel2_cube_sampler;
+layout(set = MATERIAL_BIND_GROUP, binding = 16) uniform textureCube iChannel3_cube;
+layout(set = MATERIAL_BIND_GROUP, binding = 17) uniform sampler channel3_cube_sampler;
 
 //{SHADERTOY_COMMON_GLSL}
 

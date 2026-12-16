@@ -74,16 +74,29 @@ pub struct ShadertoyMaterial {
     pub uniforms: ShadertoyUniforms,
     #[texture(2)]
     #[sampler(3)]
-    pub i_channel0: Option<Handle<Image>>,
+    pub i_channel_tex0: Option<Handle<Image>>,
     #[texture(4)]
     #[sampler(5)]
-    pub i_channel1: Option<Handle<Image>>,
+    pub i_channel_tex1: Option<Handle<Image>>,
     #[texture(6)]
     #[sampler(7)]
-    pub i_channel2: Option<Handle<Image>>,
+    pub i_channel_tex2: Option<Handle<Image>>,
     #[texture(8)]
     #[sampler(9)]
-    pub i_channel3: Option<Handle<Image>>,
+    pub i_channel_tex3: Option<Handle<Image>>,
+
+    #[texture(10, dimension = "cube")]
+    #[sampler(11)]
+    pub i_channel_cube0: Option<Handle<Image>>,
+    #[texture(12, dimension = "cube")]
+    #[sampler(13)]
+    pub i_channel_cube1: Option<Handle<Image>>,
+    #[texture(14, dimension = "cube")]
+    #[sampler(15)]
+    pub i_channel_cube2: Option<Handle<Image>>,
+    #[texture(16, dimension = "cube")]
+    #[sampler(17)]
+    pub i_channel_cube3: Option<Handle<Image>>,
 
     pub fragment_shader: Handle<Shader>,
 }
@@ -97,32 +110,25 @@ impl ShadertoyMaterial {
             MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
         )]
         .into_iter()
-        .chain(
-            shadertoy
-                .channels
-                .iter()
-                .enumerate()
-                .flat_map(|(index, channel)| {
-                    let (sampler_func, uniform_type) = match channel {
-                        None
-                        | Some(Channel {
-                            r#type: ImageType::Texture,
-                            ..
-                        }) => ("sampler2D", "texture2D"),
-                        Some(Channel {
-                            r#type: ImageType::CubeMap,
-                            ..
-                        }) => ("samplerCube", "textureCube"),
-                    };
-                    [
-                        (
-                            format!("iChannel{index}"),
-                            format!("{sampler_func}(iChannel{index}_tex, channel{index}_sampler)"),
-                        ),
-                        (format!("CHANNEL_UNIFORM_TYPE{index}"), uniform_type.into()),
-                    ]
-                }),
-        );
+        .chain(shadertoy.channels.iter().enumerate().map(
+            |(index, channel)| match channel {
+                None
+                | Some(Channel {
+                    r#type: ImageType::Texture,
+                    ..
+                }) => (
+                    format!("iChannel{index}"),
+                    format!("sampler2D(iChannel{index}_tex, channel{index}_tex_sampler)"),
+                ),
+                Some(Channel {
+                    r#type: ImageType::CubeMap,
+                    ..
+                }) => (
+                    format!("iChannel{index}"),
+                    format!("samplerCube(iChannel{index}_cube, channel{index}_cube_sampler)"),
+                ),
+            },
+        ));
 
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {

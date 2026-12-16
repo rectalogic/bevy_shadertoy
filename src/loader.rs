@@ -10,6 +10,7 @@ use bevy::{
     platform::collections::HashMap,
     prelude::*,
     render::render_resource::TextureFormat,
+    window::PrimaryWindow,
 };
 
 pub struct LoaderPlugin;
@@ -36,6 +37,7 @@ fn spawn_shader(
     shader_models: Res<Assets<ShaderModel>>,
     main_shaders: Query<Entity, With<MainShader>>,
     mut commands: Commands,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
 ) -> Result<()> {
@@ -49,6 +51,8 @@ fn spawn_shader(
     for e in main_shaders {
         commands.entity(e).despawn();
     }
+
+    window.title = shader.info.name.clone();
 
     let main_renderpass = shader
         .renderpass
@@ -83,7 +87,7 @@ fn spawn_shader(
             let channel = if let Some(output_id) = renderpass_output_ids.get_mut(&input.id) {
                 (!*output_id).then_some({
                     *output_id = true; // Mark as seen
-                    let mut image = Image::new_target_texture(0, 0, format, None);
+                    let mut image = Image::new_target_texture(1, 1, format, None);
                     if let Ok(sampler) = input.sampler.clone().try_into() {
                         image.sampler = ImageSampler::Descriptor(sampler);
                     }
