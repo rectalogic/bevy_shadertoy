@@ -110,7 +110,9 @@ impl ShadertoyMaterial {
                 common_glsl.as_deref().unwrap_or_default(),
             )
             .replace(SHADERTOY_IMAGE_GLSL, shader_glsl);
-        let module = frontend.parse(&options, &harness)?;
+        let module = frontend
+            .parse(&options, &harness)
+            .inspect_err(|_| error!("\n{harness}"))?;
 
         let module_info: naga::valid::ModuleInfo = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
