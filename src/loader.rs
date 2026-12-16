@@ -7,7 +7,7 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::{ImageRenderTarget, RenderTarget, visibility::RenderLayers},
     image::{ImageLoaderSettings, ImageSampler},
-    platform::collections::{HashMap, HashSet},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::TextureFormat,
 };
@@ -63,48 +63,55 @@ fn spawn_shader(
         .map(|renderpass| &renderpass.code)
         .cloned();
 
-    let mut renderpass_output_ids: HashSet<&String> = shader
+    let mut renderpass_output_ids: HashMap<&String, bool> = shader
         .renderpass
         .iter()
-        .filter_map(|renderpass| renderpass.outputs.first().map(|o| &o.id))
+        .filter_map(|renderpass| renderpass.outputs.first().map(|o| (&o.id, false)))
         .collect();
 
     let inputs: HashMap<&String, Channel> = shader
         .renderpass
         .iter()
         .flat_map(|renderpass| renderpass.inputs.iter())
-        .map(|input| {
+        .filter_map(|input| {
             let format = if input.sampler.srgb {
                 TextureFormat::Rgba8UnormSrgb
             } else {
                 TextureFormat::Rgba8Unorm
             };
-            let image_handle = if renderpass_output_ids.remove(&input.id) {
-                let mut image = Image::new_target_texture(0, 0, format, None);
-                if let Ok(sampler) = input.sampler.clone().try_into() {
-                    image.sampler = ImageSampler::Descriptor(sampler);
-                }
-                images.add(image)
+            let image_handle = if let Some(output_id) = renderpass_output_ids.get_mut(&input.id) {
+                (!*output_id).then_some({
+                    *output_id = true; // Mark as seen
+                    let mut image = Image::new_target_texture(0, 0, format, None);
+                    if let Ok(sampler) = input.sampler.clone().try_into() {
+                        image.sampler = ImageSampler::Descriptor(sampler);
+                    }
+                    images.add(image)
+                })
             } else {
                 let input_sampler = input.sampler.clone();
-                asset_server
-                    .load_builder()
-                    .with_settings(move |settings: &mut ImageLoaderSettings| {
-                        if let Ok(sampler) = input_sampler.clone().try_into() {
-                            settings.texture_format = Some(format);
-                            settings.sampler = ImageSampler::Descriptor(sampler);
-                            settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                        }
-                    })
-                    .load(format!("https://www.shadertoy.com{}", input.filepath))
+                Some(
+                    asset_server
+                        .load_builder()
+                        .with_settings(move |settings: &mut ImageLoaderSettings| {
+                            if let Ok(sampler) = input_sampler.clone().try_into() {
+                                settings.texture_format = Some(format);
+                                settings.sampler = ImageSampler::Descriptor(sampler);
+                                settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
+                            }
+                        })
+                        .load::<Image>(format!("https://www.shadertoy.com{}", input.filepath)),
+                )
             };
-            (
-                &input.id,
-                Channel {
-                    image: image_handle,
-                    vflip: input.sampler.vflip,
-                },
-            )
+            image_handle.map(|handle| {
+                (
+                    &input.id,
+                    Channel {
+                        image: handle,
+                        vflip: input.sampler.vflip,
+                    },
+                )
+            })
         })
         .collect();
 
