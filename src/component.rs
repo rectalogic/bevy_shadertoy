@@ -1,7 +1,10 @@
 use std::collections::VecDeque;
 
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
-use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*, window::PrimaryWindow};
+use bevy::{
+    asset::RenderAssetUsages, ecs::bevy_error, mesh::PrimitiveTopology, prelude::*,
+    window::PrimaryWindow,
+};
 
 pub struct ShadertoyPlugin;
 
@@ -13,8 +16,28 @@ impl Plugin for ShadertoyPlugin {
 }
 
 #[derive(Default, Clone)]
+pub enum ImageType {
+    #[default]
+    Texture,
+    CubeMap,
+}
+
+impl TryFrom<&str> for ImageType {
+    type Error = BevyError;
+
+    fn try_from(value: &str) -> Result<Self> {
+        match value {
+            "texture" => Ok(ImageType::Texture),
+            "cubemap" => Ok(ImageType::CubeMap),
+            _ => Err(bevy_error!("Unsupported image type {}", value)),
+        }
+    }
+}
+
+#[derive(Default, Clone)]
 pub struct Channel {
     pub image: Handle<Image>,
+    pub r#type: ImageType,
     #[expect(dead_code)]
     pub vflip: bool, // XXX not sure how to handle yet
 }

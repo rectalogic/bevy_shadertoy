@@ -12,7 +12,7 @@ use bevy::{
 };
 use naga::{back::wgsl, front::glsl};
 
-use crate::component::Shadertoy;
+use crate::component::{Channel, ImageType, Shadertoy};
 
 pub struct ShadertoyMaterialPlugin;
 
@@ -95,11 +95,39 @@ impl ShadertoyMaterial {
         let defines = [(
             "MATERIAL_BIND_GROUP".into(),
             MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
-        )];
+        )]
+        .into_iter()
+        .chain(
+            shadertoy
+                .channels
+                .iter()
+                .enumerate()
+                .flat_map(|(index, channel)| {
+                    let (sampler_func, uniform_type) = match channel {
+                        None
+                        | Some(Channel {
+                            r#type: ImageType::Texture,
+                            ..
+                        }) => ("sampler2D", "texture2D"),
+                        Some(Channel {
+                            r#type: ImageType::CubeMap,
+                            ..
+                        }) => ("samplerCube", "textureCube"),
+                    };
+                    [
+                        (
+                            format!("iChannel{index}"),
+                            format!("{sampler_func}(iChannel{index}_tex, channel{index}_sampler)"),
+                        ),
+                        (format!("CHANNEL_UNIFORM_TYPE{index}"), uniform_type.into()),
+                    ]
+                }),
+        );
+
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {
             stage: naga::ShaderStage::Fragment,
-            defines: defines.into_iter().collect(),
+            defines: defines.collect(),
         };
 
         const SHADERTOY_COMMON_GLSL: &str = "//{SHADERTOY_COMMON_GLSL}";

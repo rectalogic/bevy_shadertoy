@@ -1,6 +1,6 @@
 use crate::{
     app::ShaderHandle,
-    component::{Channel, Shadertoy},
+    component::{Channel, ImageType, Shadertoy},
     model::{RenderPass, ShaderModel},
 };
 use bevy::{
@@ -79,19 +79,24 @@ fn spawn_shader(
             } else {
                 TextureFormat::Rgba8Unorm
             };
-            let image_handle = if let Some(output_id) = renderpass_output_ids.get_mut(&input.id) {
+            let image_type = ImageType::try_from(input.r#type.as_str()).ok()?;
+            let channel = if let Some(output_id) = renderpass_output_ids.get_mut(&input.id) {
                 (!*output_id).then_some({
                     *output_id = true; // Mark as seen
                     let mut image = Image::new_target_texture(0, 0, format, None);
                     if let Ok(sampler) = input.sampler.clone().try_into() {
                         image.sampler = ImageSampler::Descriptor(sampler);
                     }
-                    images.add(image)
+                    Channel {
+                        image: images.add(image),
+                        r#type: image_type,
+                        vflip: input.sampler.vflip,
+                    }
                 })
             } else {
                 let input_sampler = input.sampler.clone();
-                Some(
-                    asset_server
+                Some(Channel {
+                    image: asset_server
                         .load_builder()
                         .with_settings(move |settings: &mut ImageLoaderSettings| {
                             if let Ok(sampler) = input_sampler.clone().try_into() {
@@ -101,17 +106,11 @@ fn spawn_shader(
                             }
                         })
                         .load::<Image>(format!("https://www.shadertoy.com{}", input.filepath)),
-                )
+                    r#type: image_type,
+                    vflip: input.sampler.vflip,
+                })
             };
-            image_handle.map(|handle| {
-                (
-                    &input.id,
-                    Channel {
-                        image: handle,
-                        vflip: input.sampler.vflip,
-                    },
-                )
-            })
+            channel.map(|channel| (&input.id, channel))
         })
         .collect();
 
