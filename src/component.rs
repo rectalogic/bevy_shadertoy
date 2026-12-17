@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
 use bevy::{
     asset::RenderAssetUsages,
+    camera::RenderTarget,
     ecs::bevy_error,
     image::TextureFormatPixelInfo,
     mesh::PrimitiveTopology,
@@ -20,6 +21,7 @@ impl Plugin for ShadertoyPlugin {
         app.add_systems(
             Update,
             (
+                resize_render_buffers,
                 update_uniforms,
                 postprocess_images.run_if(on_message::<AssetEvent<Image>>),
             ),
@@ -61,6 +63,9 @@ pub struct Shadertoy {
     pub common: Option<String>,
     pub channels: [Option<Channel>; 4],
 }
+
+#[derive(Component, Default, Copy, Clone)]
+pub struct BufferedRender;
 
 fn postprocess_images(
     mut commands: Commands,
@@ -366,6 +371,25 @@ fn update_uniforms(
             } else {
                 material.uniforms.i_gamepad.connected = 1.0;
             }
+        }
+    }
+}
+
+fn resize_render_buffers(
+    window: Single<&Window, With<PrimaryWindow>>,
+    targets: Query<&RenderTarget, With<BufferedRender>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let size = window.physical_size();
+    for handle in targets.iter().filter_map(|target| target.as_image()) {
+        if let Some(mut image) = images.get_mut(handle)
+            && image.size() != size
+        {
+            image.resize(Extent3d {
+                width: size.x,
+                height: size.y,
+                ..default()
+            });
         }
     }
 }

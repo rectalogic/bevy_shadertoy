@@ -2,7 +2,7 @@ use std::{array, path::PathBuf};
 
 use crate::{
     app::ShaderHandle,
-    component::{Channel, ImageType, Shadertoy},
+    component::{BufferedRender, Channel, ImageType, Shadertoy},
     model::{RenderPass, ShaderModel},
 };
 use bevy::{
@@ -55,6 +55,7 @@ fn spawn_shader(
     }
 
     window.title = shader.info.name.clone();
+    let window_size = window.physical_size();
 
     let main_renderpass = shader
         .renderpass
@@ -92,7 +93,8 @@ fn spawn_shader(
                 };
                 match output_channel {
                     None => {
-                        let mut image = Image::new_target_texture(1, 1, format, None);
+                        let mut image =
+                            Image::new_target_texture(window_size.x, window_size.y, format, None);
                         if let Ok(sampler) = input.sampler.clone().try_into() {
                             image.sampler = ImageSampler::Descriptor(sampler);
                         }
@@ -175,6 +177,7 @@ fn spawn_shader(
                     && let Some((channel, _)) = inputs.get(output_id)
                 {
                     spawner.spawn((
+                        BufferedRender,
                         RenderLayers::layer(layer),
                         Camera2d,
                         Camera {
