@@ -11,7 +11,7 @@ use bevy::{
     render::render_resource::{
         Extent3d, TextureDimension, TextureViewDescriptor, TextureViewDimension,
     },
-    window::PrimaryWindow,
+    window::{PrimaryWindow, WindowResized},
 };
 
 pub struct ShadertoyPlugin;
@@ -376,20 +376,29 @@ fn update_uniforms(
 }
 
 fn resize_render_buffers(
+    mut resize_reader: MessageReader<WindowResized>,
     window: Single<&Window, With<PrimaryWindow>>,
     targets: Query<&RenderTarget, With<BufferedRender>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let size = window.physical_size();
-    for handle in targets.iter().filter_map(|target| target.as_image()) {
-        if let Some(mut image) = images.get_mut(handle)
-            && image.size() != size
-        {
-            image.resize(Extent3d {
-                width: size.x,
-                height: size.y,
-                ..default()
-            });
+    if resize_reader.read().count() > 0 {
+        let size = window.physical_size();
+        for handle in targets.iter().filter_map(|target| target.as_image()) {
+            if let Some(image) = images.get(handle) {
+                if image.size() == size {
+                    continue;
+                };
+            } else {
+                continue;
+            };
+
+            if let Some(mut image) = images.get_mut(handle) {
+                image.resize(Extent3d {
+                    width: size.x,
+                    height: size.y,
+                    ..default()
+                });
+            }
         }
     }
 }
