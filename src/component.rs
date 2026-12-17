@@ -67,6 +67,14 @@ pub struct Shadertoy {
 #[derive(Component, Default, Copy, Clone)]
 pub struct BufferedRender;
 
+#[derive(Component, Clone)]
+#[relationship(relationship_target = CameraView)]
+struct ViewOf(Entity);
+
+#[derive(Component, Clone)]
+#[relationship_target(relationship = ViewOf, linked_spawn)]
+struct CameraView(Entity);
+
 fn postprocess_images(
     mut commands: Commands,
     channels: Query<(Entity, &Channel)>,
@@ -204,18 +212,19 @@ fn on_insert_shadertoy(
     shadertoys: Query<(&Shadertoy, &RenderLayers)>,
     images: Res<Assets<Image>>,
     mut shaders: ResMut<Assets<Shader>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ShadertoyMaterial>>,
     mut commands: Commands,
 ) -> Result {
-    // 3-vertex dummy mesh (drives the fullscreen triangle vertex shader)
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0; 3]; 3]);
 
-    // XXX handle errors, insert UI message
     let (shadertoy, layers) = shadertoys.get(event.entity)?;
-    let shader = ShadertoyMaterial::load_shader(shadertoy)?;
+    // XXX handle errors, insert UI message
+    let shader = shaders.add(ShadertoyMaterial::load_shader(shadertoy)?);
 
     let now = time::UtcDateTime::now();
     let channel_resolutions: [Vec3; 4] = shadertoy
@@ -233,8 +242,6 @@ fn on_insert_shadertoy(
         .collect::<Vec<Vec3>>()
         .try_into()
         .expect("length 4");
-
-    let shader = shaders.add(shader);
 
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
         channel
@@ -272,14 +279,12 @@ fn on_insert_shadertoy(
         },
     };
 
-    let layer = layers.clone();
-    commands
-        .entity(event.entity)
-        .queue_spawn_related_scenes::<Children>(bsn! {
-            Mesh2d(asset_value(mesh))
-            MeshMaterial2d::<ShadertoyMaterial>(asset_value(material))
-            layer
-        });
+    commands.spawn((
+        Mesh2d(meshes.add(mesh)),
+        MeshMaterial2d(materials.add(material)),
+        layers.clone(),
+        ViewOf(event.entity),
+    ));
     Ok(())
 }
 
