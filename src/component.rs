@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::RenderTarget,
+    camera::{RenderTarget, visibility::RenderLayers},
     ecs::bevy_error,
     image::TextureFormatPixelInfo,
     mesh::PrimitiveTopology,
@@ -201,7 +201,7 @@ fn vflip_image(image: &mut Image) {
 
 fn on_insert_shadertoy(
     event: On<Insert<Shadertoy>>,
-    shadertoys: Query<&Shadertoy>,
+    shadertoys: Query<(&Shadertoy, &RenderLayers)>,
     images: Res<Assets<Image>>,
     mut shaders: ResMut<Assets<Shader>>,
     mut commands: Commands,
@@ -214,7 +214,7 @@ fn on_insert_shadertoy(
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0; 3]; 3]);
 
     // XXX handle errors, insert UI message
-    let shadertoy = shadertoys.get(event.entity)?;
+    let (shadertoy, layers) = shadertoys.get(event.entity)?;
     let shader = ShadertoyMaterial::load_shader(shadertoy)?;
 
     let now = time::UtcDateTime::now();
@@ -272,10 +272,14 @@ fn on_insert_shadertoy(
         },
     };
 
-    commands.entity(event.entity).apply_scene(bsn! {
-        Mesh2d(asset_value(mesh))
-        MeshMaterial2d::<ShadertoyMaterial>(asset_value(material))
-    });
+    let layer = layers.clone();
+    commands
+        .entity(event.entity)
+        .queue_spawn_related_scenes::<Children>(bsn! {
+            Mesh2d(asset_value(mesh))
+            MeshMaterial2d::<ShadertoyMaterial>(asset_value(material))
+            layer
+        });
     Ok(())
 }
 

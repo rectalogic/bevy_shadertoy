@@ -164,6 +164,7 @@ fn spawn_shader(
     commands
         .spawn((
             Camera2d,
+            RenderLayers::layer(0),
             build_shadertoy(main_renderpass, common_glsl.clone(), &inputs),
         ))
         .with_related_entities::<ShaderOf>(|spawner| {
