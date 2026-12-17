@@ -1,3 +1,5 @@
+use std::{array, path::PathBuf};
+
 use crate::{
     app::ShaderHandle,
     component::{Channel, ImageType, Shadertoy},
@@ -6,7 +8,7 @@ use crate::{
 use bevy::{
     asset::RenderAssetUsages,
     camera::{ImageRenderTarget, RenderTarget, visibility::RenderLayers},
-    image::{ImageLoaderSettings, ImageSampler},
+    image::{ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     platform::collections::HashMap,
     prelude::*,
     render::render_resource::TextureFormat,
@@ -85,6 +87,9 @@ fn spawn_shader(
             };
             let image_type = ImageType::try_from(input.r#type.as_str()).ok()?;
             let channel = if let Some(output_channel) = renderpass_output_ids.get_mut(&input.id) {
+                if matches!(image_type, ImageType::CubeMap) {
+                    return None;
+                };
                 match output_channel {
                     None => {
                         let mut image = Image::new_target_texture(1, 1, format, None);
@@ -94,6 +99,7 @@ fn spawn_shader(
                         let channel = Channel {
                             image: images.add(image),
                             r#type: image_type,
+                            cubemap: None,
                             vflip: input.sampler.vflip,
                         };
                         *output_channel = Some(channel.clone());
@@ -102,24 +108,52 @@ fn spawn_shader(
                     Some(channel) => Some((channel.clone(), false)),
                 }
             } else {
-                let input_sampler = input.sampler.clone();
-                Some((
-                    Channel {
-                        image: asset_server
-                            .load_builder()
-                            .with_settings(move |settings: &mut ImageLoaderSettings| {
-                                if let Ok(sampler) = input_sampler.clone().try_into() {
-                                    settings.texture_format = Some(format);
-                                    settings.sampler = ImageSampler::Descriptor(sampler);
-                                    settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                                }
-                            })
-                            .load::<Image>(format!("https://www.shadertoy.com{}", input.filepath)),
-                        r#type: image_type,
-                        vflip: input.sampler.vflip,
-                    },
-                    input.sampler.vflip || matches!(image_type, ImageType::CubeMap),
-                ))
+                let sampler = input.sampler.clone().try_into().ok();
+                match image_type {
+                    ImageType::Texture => Some((
+                        Channel {
+                            image: load_image(
+                                format!("https://www.shadertoy.com{}", input.filepath),
+                                &asset_server,
+                                sampler.clone(),
+                                format,
+                                RenderAssetUsages::RENDER_WORLD,
+                            ),
+                            r#type: image_type,
+                            cubemap: None,
+                            vflip: input.sampler.vflip,
+                        },
+                        input.sampler.vflip,
+                    )),
+                    ImageType::CubeMap => Some((
+                        Channel {
+                            image: images.reserve_handle(),
+                            r#type: image_type,
+                            cubemap: Some(array::from_fn(|i| {
+                                let url = if i == 0 {
+                                    format!("https://www.shadertoy.com{}", input.filepath)
+                                } else {
+                                    let mut path = PathBuf::from(&input.filepath);
+                                    let stem =
+                                        path.file_stem().unwrap().to_string_lossy().to_string();
+                                    let ext =
+                                        path.extension().unwrap().to_string_lossy().to_string();
+                                    path.set_file_name(format!("{}_{}.{}", stem, i, ext));
+                                    format!("https://www.shadertoy.com{}", path.display())
+                                };
+                                load_image(
+                                    url,
+                                    &asset_server,
+                                    sampler.clone(),
+                                    format,
+                                    RenderAssetUsages::MAIN_WORLD,
+                                )
+                            })),
+                            vflip: false,
+                        },
+                        true,
+                    )),
+                }
             };
             channel.map(|channel| (input.id.clone(), channel))
         })
@@ -167,6 +201,25 @@ fn spawn_shader(
     );
 
     Ok(())
+}
+
+fn load_image(
+    url: String,
+    asset_server: &Res<AssetServer>,
+    sampler: Option<ImageSamplerDescriptor>,
+    format: TextureFormat,
+    asset_usage: RenderAssetUsages,
+) -> Handle<Image> {
+    asset_server
+        .load_builder()
+        .with_settings(move |settings: &mut ImageLoaderSettings| {
+            if let Some(sampler) = sampler.clone() {
+                settings.texture_format = Some(format);
+                settings.sampler = ImageSampler::Descriptor(sampler);
+                settings.asset_usage = asset_usage;
+            }
+        })
+        .load::<Image>(url)
 }
 
 fn build_shadertoy(

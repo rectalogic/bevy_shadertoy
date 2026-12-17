@@ -2,8 +2,15 @@ use std::collections::VecDeque;
 
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
 use bevy::{
-    asset::RenderAssetUsages, ecs::bevy_error, image::TextureFormatPixelInfo,
-    mesh::PrimitiveTopology, prelude::*, window::PrimaryWindow,
+    asset::RenderAssetUsages,
+    ecs::bevy_error,
+    image::TextureFormatPixelInfo,
+    mesh::PrimitiveTopology,
+    prelude::*,
+    render::render_resource::{
+        Extent3d, TextureDimension, TextureViewDescriptor, TextureViewDimension,
+    },
+    window::PrimaryWindow,
 };
 
 pub struct ShadertoyPlugin;
@@ -43,6 +50,7 @@ impl TryFrom<&str> for ImageType {
 #[derive(Component, Default, Clone)]
 pub struct Channel {
     pub image: Handle<Image>,
+    pub cubemap: Option<[Handle<Image>; 6]>,
     pub r#type: ImageType,
     pub vflip: bool,
 }
@@ -60,19 +68,107 @@ fn postprocess_images(
     mut images: ResMut<Assets<Image>>,
 ) {
     for (channel_entity, channel) in &channels {
-        let Some(mut image) = images.get_mut(&channel.image) else {
-            continue;
-        };
-        if channel.vflip {
-            vflip_image(&mut image);
+        match channel.r#type {
+            ImageType::Texture => {
+                let Some(mut image) = images.get_mut(&channel.image) else {
+                    continue;
+                };
+                if channel.vflip {
+                    vflip_image(&mut image);
+                }
+                commands.entity(channel_entity).despawn();
+            }
+            ImageType::CubeMap => {
+                if cubemap_image(channel, &mut images) {
+                    commands.entity(channel_entity).despawn();
+                }
+            }
         }
-        if matches!(channel.r#type, ImageType::CubeMap) {
-            //XXX need a cubemap view on texture
-            // Texture binding 12 expects dimension = Cube, but given a view with dimension = D2
-            // https://github.com/bevyengine/bevy/issues/19125
-        }
-        commands.entity(channel_entity).despawn();
     }
+}
+
+fn cubemap_image(channel: &Channel, images: &mut Assets<Image>) -> bool {
+    let Some(ref cubemap_images) = channel.cubemap else {
+        return false;
+    };
+    let cubemap_images: Option<Vec<&Image>> = cubemap_images
+        .iter()
+        .map(|handle| images.get(handle))
+        .collect();
+    let Some(cubemap_images) = cubemap_images else {
+        return false;
+    };
+    match create_cubemap(cubemap_images.try_into().expect("6 images")) {
+        Ok(cubemap) => {
+            if let Err(e) = images.insert(&channel.image, cubemap) {
+                error!("Failed to insert cubemap: {e}");
+            }
+        }
+        Err(e) => {
+            error!("Failed to create cubemap: {e}");
+        }
+    };
+    true
+}
+
+fn create_cubemap(faces: [&Image; 6]) -> Result<Image> {
+    let first = faces[0];
+
+    let width = first.texture_descriptor.size.width;
+    let height = first.texture_descriptor.size.height;
+    let format = first.texture_descriptor.format;
+
+    if width != height {
+        return Err("Cubemap faces must be square".into());
+    }
+
+    let mut data = Vec::new();
+
+    for (index, face) in faces.iter().enumerate() {
+        let desc = &face.texture_descriptor;
+
+        if desc.size.width != width
+            || desc.size.height != height
+            || desc.size.depth_or_array_layers != 1
+            || desc.dimension != TextureDimension::D2
+            || desc.format != format
+        {
+            return Err(bevy_error!(
+                "Cubemap face {} has incompatible dimensions or format",
+                index
+            ));
+        }
+
+        let pixels = face
+            .data
+            .as_ref()
+            .ok_or_else(|| bevy_error!("Face {} has no CPU pixel data", index))?;
+
+        data.extend_from_slice(pixels);
+    }
+
+    let mut cubemap = Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 6,
+        },
+        TextureDimension::D2,
+        data,
+        format,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+
+    // Interpret the six array layers as a cubemap.
+    cubemap.texture_view_descriptor = Some(TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::Cube),
+        ..default()
+    });
+
+    // Preserve the sampler configuration.
+    cubemap.sampler = first.sampler.clone();
+
+    Ok(cubemap)
 }
 
 fn vflip_image(image: &mut Image) {
