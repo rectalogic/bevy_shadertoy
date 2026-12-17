@@ -67,13 +67,13 @@ fn spawn_shader(
         .map(|renderpass| &renderpass.code)
         .cloned();
 
-    let mut renderpass_output_ids: HashMap<&String, bool> = shader
+    let mut renderpass_output_ids: HashMap<&String, Option<Channel>> = shader
         .renderpass
         .iter()
-        .filter_map(|renderpass| renderpass.outputs.first().map(|o| (&o.id, false)))
+        .filter_map(|renderpass| renderpass.outputs.first().map(|o| (&o.id, None)))
         .collect();
 
-    let inputs: HashMap<&String, Channel> = shader
+    let inputs: HashMap<String, (Channel, bool)> = shader
         .renderpass
         .iter()
         .flat_map(|renderpass| renderpass.inputs.iter())
@@ -84,37 +84,44 @@ fn spawn_shader(
                 TextureFormat::Rgba8Unorm
             };
             let image_type = ImageType::try_from(input.r#type.as_str()).ok()?;
-            let channel = if let Some(output_id) = renderpass_output_ids.get_mut(&input.id) {
-                (!*output_id).then_some({
-                    *output_id = true; // Mark as seen
-                    let mut image = Image::new_target_texture(1, 1, format, None);
-                    if let Ok(sampler) = input.sampler.clone().try_into() {
-                        image.sampler = ImageSampler::Descriptor(sampler);
+            let channel = if let Some(output_channel) = renderpass_output_ids.get_mut(&input.id) {
+                match output_channel {
+                    None => {
+                        let mut image = Image::new_target_texture(1, 1, format, None);
+                        if let Ok(sampler) = input.sampler.clone().try_into() {
+                            image.sampler = ImageSampler::Descriptor(sampler);
+                        }
+                        let channel = Channel {
+                            image: images.add(image),
+                            r#type: image_type,
+                            vflip: input.sampler.vflip,
+                        };
+                        *output_channel = Some(channel.clone());
+                        Some((channel, false))
                     }
-                    Channel {
-                        image: images.add(image),
-                        r#type: image_type,
-                        vflip: input.sampler.vflip,
-                    }
-                })
+                    Some(channel) => Some((channel.clone(), false)),
+                }
             } else {
                 let input_sampler = input.sampler.clone();
-                Some(Channel {
-                    image: asset_server
-                        .load_builder()
-                        .with_settings(move |settings: &mut ImageLoaderSettings| {
-                            if let Ok(sampler) = input_sampler.clone().try_into() {
-                                settings.texture_format = Some(format);
-                                settings.sampler = ImageSampler::Descriptor(sampler);
-                                settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                            }
-                        })
-                        .load::<Image>(format!("https://www.shadertoy.com{}", input.filepath)),
-                    r#type: image_type,
-                    vflip: input.sampler.vflip,
-                })
+                Some((
+                    Channel {
+                        image: asset_server
+                            .load_builder()
+                            .with_settings(move |settings: &mut ImageLoaderSettings| {
+                                if let Ok(sampler) = input_sampler.clone().try_into() {
+                                    settings.texture_format = Some(format);
+                                    settings.sampler = ImageSampler::Descriptor(sampler);
+                                    settings.asset_usage = RenderAssetUsages::RENDER_WORLD;
+                                }
+                            })
+                            .load::<Image>(format!("https://www.shadertoy.com{}", input.filepath)),
+                        r#type: image_type,
+                        vflip: input.sampler.vflip,
+                    },
+                    input.sampler.vflip || matches!(image_type, ImageType::CubeMap),
+                ))
             };
-            channel.map(|channel| (&input.id, channel))
+            channel.map(|channel| (input.id.clone(), channel))
         })
         .collect();
 
@@ -131,7 +138,7 @@ fn spawn_shader(
                     .filter(|renderpass| renderpass.r#type == "buffer"),
             ) {
                 if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
-                    && let Some(channel) = inputs.get(&output_id)
+                    && let Some((channel, _)) = inputs.get(output_id)
                 {
                     spawner.spawn((
                         RenderLayers::layer(layer),
@@ -150,17 +157,26 @@ fn spawn_shader(
             }
         });
 
+    // Spawn asset loading channels so we can postprocess the image
+    commands.spawn_batch(
+        inputs
+            .into_iter()
+            .filter_map(|(_, (channel, requires_postprocess))| {
+                requires_postprocess.then_some(channel)
+            }),
+    );
+
     Ok(())
 }
 
 fn build_shadertoy(
     renderpass: &RenderPass,
     common_glsl: Option<String>,
-    inputs: &HashMap<&String, Channel>,
+    inputs: &HashMap<String, (Channel, bool)>,
 ) -> Shadertoy {
     let mut channels: [Option<Channel>; 4] = [None, None, None, None];
     for input in &renderpass.inputs {
-        channels[input.channel as usize] = inputs.get(&input.id).cloned();
+        channels[input.channel as usize] = inputs.get(&input.id).map(|(c, _)| c).cloned();
     }
     Shadertoy {
         shader: renderpass.code.clone(),

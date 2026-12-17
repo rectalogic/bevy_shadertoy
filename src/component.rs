@@ -2,20 +2,26 @@ use std::collections::VecDeque;
 
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
 use bevy::{
-    asset::RenderAssetUsages, ecs::bevy_error, mesh::PrimitiveTopology, prelude::*,
-    window::PrimaryWindow,
+    asset::RenderAssetUsages, ecs::bevy_error, image::TextureFormatPixelInfo,
+    mesh::PrimitiveTopology, prelude::*, window::PrimaryWindow,
 };
 
 pub struct ShadertoyPlugin;
 
 impl Plugin for ShadertoyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, update_uniforms)
-            .add_observer(on_insert_shadertoy);
+        app.add_systems(
+            Update,
+            (
+                update_uniforms,
+                postprocess_images.run_if(on_message::<AssetEvent<Image>>),
+            ),
+        )
+        .add_observer(on_insert_shadertoy);
     }
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Copy, Clone)]
 pub enum ImageType {
     #[default]
     Texture,
@@ -34,12 +40,11 @@ impl TryFrom<&str> for ImageType {
     }
 }
 
-#[derive(Default, Clone)]
+#[derive(Component, Default, Clone)]
 pub struct Channel {
     pub image: Handle<Image>,
     pub r#type: ImageType,
-    #[expect(dead_code)]
-    pub vflip: bool, // XXX not sure how to handle yet
+    pub vflip: bool,
 }
 
 #[derive(Component, Default, Clone)]
@@ -47,6 +52,50 @@ pub struct Shadertoy {
     pub shader: String,
     pub common: Option<String>,
     pub channels: [Option<Channel>; 4],
+}
+
+fn postprocess_images(
+    mut commands: Commands,
+    channels: Query<(Entity, &Channel)>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for (channel_entity, channel) in &channels {
+        let Some(mut image) = images.get_mut(&channel.image) else {
+            continue;
+        };
+        if channel.vflip {
+            vflip_image(&mut image);
+        }
+        if matches!(channel.r#type, ImageType::CubeMap) {
+            //XXX need a cubemap view on texture
+            // Texture binding 12 expects dimension = Cube, but given a view with dimension = D2
+            // https://github.com/bevyengine/bevy/issues/19125
+        }
+        commands.entity(channel_entity).despawn();
+    }
+}
+
+fn vflip_image(image: &mut Image) {
+    let pixel_size = image
+        .texture_descriptor
+        .format
+        .pixel_size()
+        .expect("Unsupported texture format");
+
+    let width = image.width() as usize;
+    let height = image.height() as usize;
+
+    let row_size = width * pixel_size;
+    let data = image.data.as_mut().expect("Image has no CPU data");
+
+    for y in 0..height / 2 {
+        let top = y * row_size;
+        let bottom = (height - 1 - y) * row_size;
+
+        for x in 0..row_size {
+            data.swap(top + x, bottom + x);
+        }
+    }
 }
 
 fn on_insert_shadertoy(
