@@ -207,6 +207,7 @@ fn vflip_image(image: &mut Image) {
     }
 }
 
+#[expect(clippy::too_many_arguments)]
 fn on_insert_shadertoy(
     event: On<Insert<Shadertoy>>,
     shadertoys: Query<(&Shadertoy, &RenderLayers)>,
@@ -214,13 +215,20 @@ fn on_insert_shadertoy(
     mut shaders: ResMut<Assets<Shader>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ShadertoyMaterial>>,
+    mut mesh_handle: Local<Option<Handle<Mesh>>>,
     mut commands: Commands,
 ) -> Result {
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0; 3]; 3]);
+    // Use a shared Mesh handle to avoid Bevy issue
+    let mesh = mesh_handle
+        .get_or_insert_with(|| {
+            let mut mesh = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::RENDER_WORLD,
+            );
+            mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0; 3]; 3]);
+            meshes.add(mesh)
+        })
+        .clone();
 
     let (shadertoy, layers) = shadertoys.get(event.entity)?;
     // XXX handle errors, insert UI message
@@ -280,7 +288,7 @@ fn on_insert_shadertoy(
     };
 
     commands.spawn((
-        Mesh2d(meshes.add(mesh)),
+        Mesh2d(mesh),
         MeshMaterial2d(materials.add(material)),
         layers.clone(),
         ViewOf(event.entity),
