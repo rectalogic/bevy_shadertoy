@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use crate::material::{ShadertoyMaterial, ShadertoyUniforms};
 use bevy::{
     asset::RenderAssetUsages,
-    camera::{RenderTarget, visibility::RenderLayers},
+    camera::RenderTarget,
     ecs::bevy_error,
     image::TextureFormatPixelInfo,
     mesh::PrimitiveTopology,
@@ -66,14 +66,6 @@ pub struct Shadertoy {
 
 #[derive(Component, Default, Copy, Clone)]
 pub struct BufferedRender;
-
-#[derive(Component, Clone)]
-#[relationship(relationship_target = CameraView)]
-struct ViewOf(Entity);
-
-#[derive(Component, Clone)]
-#[relationship_target(relationship = ViewOf, linked_spawn)]
-struct CameraView(Entity);
 
 fn postprocess_images(
     mut commands: Commands,
@@ -207,14 +199,12 @@ fn vflip_image(image: &mut Image) {
     }
 }
 
-#[expect(clippy::too_many_arguments)]
 fn on_insert_shadertoy(
     event: On<Insert<Shadertoy>>,
-    shadertoys: Query<(&Shadertoy, &RenderLayers)>,
+    shadertoys: Query<&Shadertoy>,
     images: Res<Assets<Image>>,
     mut shaders: ResMut<Assets<Shader>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<ShadertoyMaterial>>,
     mut mesh_handle: Local<Option<Handle<Mesh>>>,
     mut commands: Commands,
 ) -> Result {
@@ -230,7 +220,7 @@ fn on_insert_shadertoy(
         })
         .clone();
 
-    let (shadertoy, layers) = shadertoys.get(event.entity)?;
+    let shadertoy = shadertoys.get(event.entity)?;
     // XXX handle errors, insert UI message
     let shader = shaders.add(ShadertoyMaterial::load_shader(shadertoy)?);
 
@@ -287,12 +277,11 @@ fn on_insert_shadertoy(
         },
     };
 
-    commands.spawn((
-        Mesh2d(mesh),
-        MeshMaterial2d(materials.add(material)),
-        layers.clone(),
-        ViewOf(event.entity),
-    ));
+    commands.entity(event.entity).apply_scene(bsn! {
+        Mesh2d(mesh)
+        MeshMaterial2d::<ShadertoyMaterial>(asset_value(material))
+    });
+
     Ok(())
 }
 
