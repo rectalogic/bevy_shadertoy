@@ -12,7 +12,7 @@ use bevy::{
 };
 use naga::{back::wgsl, front::glsl};
 
-use crate::component::{Channel, ImageType, Shadertoy};
+use crate::renderer::{Channel, ImageType, RenderPassRenderer};
 
 pub struct ShadertoyMaterialPlugin;
 
@@ -102,15 +102,15 @@ pub struct ShadertoyMaterial {
 }
 
 impl ShadertoyMaterial {
-    pub fn load_shader(shadertoy: &Shadertoy) -> Result<Shader, BevyError> {
-        let shader_glsl = &shadertoy.shader;
-        let common_glsl = &shadertoy.common;
+    pub fn load_shader(renderer: &RenderPassRenderer) -> Result<Shader, BevyError> {
+        let shader_glsl = &renderer.shader;
+        let common_glsl = &renderer.common;
         let defines = [(
             "MATERIAL_BIND_GROUP".into(),
             MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
         )]
         .into_iter()
-        .chain(shadertoy.channels.iter().enumerate().map(
+        .chain(renderer.channels.iter().enumerate().map(
             |(index, channel)| match channel {
                 None
                 | Some(Channel {

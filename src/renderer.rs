@@ -14,13 +14,13 @@ use bevy::{
     window::{PrimaryWindow, WindowResized},
 };
 
-pub struct ShadertoyPlugin;
+pub struct RenderPassRendererPlugin;
 
-impl Plugin for ShadertoyPlugin {
+impl Plugin for RenderPassRendererPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(ImageProcessorPlugin)
             .add_systems(Update, (resize_render_buffers, update_uniforms))
-            .add_observer(on_insert_shadertoy);
+            .add_observer(on_insert_renderer);
     }
 }
 
@@ -50,7 +50,7 @@ pub struct Channel {
 }
 
 #[derive(Component, Default, Clone)]
-pub struct Shadertoy {
+pub struct RenderPassRenderer {
     pub shader: String,
     pub common: Option<String>,
     pub channels: [Option<Channel>; 4],
@@ -59,9 +59,9 @@ pub struct Shadertoy {
 #[derive(Component, Default, Copy, Clone)]
 pub struct BufferedRender;
 
-fn on_insert_shadertoy(
-    event: On<Insert<Shadertoy>>,
-    shadertoys: Query<&Shadertoy>,
+fn on_insert_renderer(
+    event: On<Insert<RenderPassRenderer>>,
+    renderers: Query<&RenderPassRenderer>,
     images: Res<Assets<Image>>,
     mut shaders: ResMut<Assets<Shader>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -80,12 +80,12 @@ fn on_insert_shadertoy(
         })
         .clone();
 
-    let shadertoy = shadertoys.get(event.entity)?;
+    let renderer = renderers.get(event.entity)?;
     // XXX handle errors, insert UI message
-    let shader = shaders.add(ShadertoyMaterial::load_shader(shadertoy)?);
+    let shader = shaders.add(ShadertoyMaterial::load_shader(renderer)?);
 
     let now = time::UtcDateTime::now();
-    let channel_resolutions: [Vec3; 4] = shadertoy
+    let channel_resolutions: [Vec3; 4] = renderer
         .channels
         .iter()
         .map(|channel| {
@@ -115,14 +115,14 @@ fn on_insert_shadertoy(
 
     let material = ShadertoyMaterial {
         fragment_shader: shader,
-        i_channel_tex0: tex(&shadertoy.channels[0]),
-        i_channel_tex1: tex(&shadertoy.channels[1]),
-        i_channel_tex2: tex(&shadertoy.channels[2]),
-        i_channel_tex3: tex(&shadertoy.channels[3]),
-        i_channel_cube0: cube(&shadertoy.channels[0]),
-        i_channel_cube1: cube(&shadertoy.channels[1]),
-        i_channel_cube2: cube(&shadertoy.channels[2]),
-        i_channel_cube3: cube(&shadertoy.channels[3]),
+        i_channel_tex0: tex(&renderer.channels[0]),
+        i_channel_tex1: tex(&renderer.channels[1]),
+        i_channel_tex2: tex(&renderer.channels[2]),
+        i_channel_tex3: tex(&renderer.channels[3]),
+        i_channel_cube0: cube(&renderer.channels[0]),
+        i_channel_cube1: cube(&renderer.channels[1]),
+        i_channel_cube2: cube(&renderer.channels[2]),
+        i_channel_cube3: cube(&renderer.channels[3]),
         uniforms: ShadertoyUniforms {
             i_channel_resolution: channel_resolutions,
             i_date: Vec4::new(
@@ -146,7 +146,7 @@ fn on_insert_shadertoy(
 }
 
 fn update_uniforms(
-    shadertoys: Query<&MeshMaterial2d<ShadertoyMaterial>>,
+    shadertoy_materials: Query<&MeshMaterial2d<ShadertoyMaterial>>,
     time: Res<Time>,
     mut frame_timestamps: Local<VecDeque<f32>>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -167,8 +167,8 @@ fn update_uniforms(
     }
     let frame_rate = frame_timestamps.len() as f32;
     let gamepad = gamepads.iter().next();
-    for shadertoy in &shadertoys {
-        if let Some(mut material) = materials.get_mut(&shadertoy.0) {
+    for shadertoy_material in &shadertoy_materials {
+        if let Some(mut material) = materials.get_mut(&shadertoy_material.0) {
             material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
             material.uniforms.i_time_delta = time.delta_secs();

@@ -2,9 +2,9 @@ use std::{array, path::PathBuf};
 
 use crate::{
     app::ShaderHandle,
-    component::{BufferedRender, Channel, ImageType, Shadertoy},
     image_processor::ImageProcessor,
     model::{RenderPass, ShaderModel},
+    renderer::{BufferedRender, Channel, ImageType, RenderPassRenderer},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -124,6 +124,7 @@ fn spawn_shader(
                                 image: image_handle.clone(),
                                 r#type: image_type,
                             },
+                            //XXX need to track handles, so we don't flip the same loaded url twice - same for cubemaps - need to track urls?
                             input
                                 .sampler
                                 .vflip
@@ -172,7 +173,7 @@ fn spawn_shader(
         .spawn((
             Camera2d,
             RenderLayers::layer(0),
-            build_shadertoy(main_renderpass, common_glsl.clone(), &inputs),
+            build_renderer(main_renderpass, common_glsl.clone(), &inputs),
         ))
         .with_related_entities::<ShaderOf>(|spawner| {
             for (layer, renderpass) in (1usize..).zip(
@@ -196,7 +197,7 @@ fn spawn_shader(
                             handle: channel.image.clone(),
                             scale_factor: 1.0,
                         }),
-                        build_shadertoy(renderpass, common_glsl.clone(), &inputs),
+                        build_renderer(renderpass, common_glsl.clone(), &inputs),
                     ));
                 }
             }
@@ -231,16 +232,16 @@ fn load_image(
         .load::<Image>(url)
 }
 
-fn build_shadertoy(
+fn build_renderer(
     renderpass: &RenderPass,
     common_glsl: Option<String>,
     inputs: &HashMap<String, (Channel, Option<ImageProcessor>)>,
-) -> Shadertoy {
+) -> RenderPassRenderer {
     let mut channels: [Option<Channel>; 4] = [None, None, None, None];
     for input in &renderpass.inputs {
         channels[input.channel as usize] = inputs.get(&input.id).map(|(c, _)| c).cloned();
     }
-    Shadertoy {
+    RenderPassRenderer {
         shader: renderpass.code.clone(),
         common: common_glsl,
         channels,

@@ -1,10 +1,10 @@
 use bevy::prelude::*;
 
 use crate::{
-    component::ShadertoyPlugin,
     loader::LoaderPlugin,
     material::ShadertoyMaterialPlugin,
     model::{ShaderModel, ShaderModelPlugin},
+    renderer::RenderPassRendererPlugin,
 };
 
 pub struct AppPlugin;
@@ -14,7 +14,7 @@ impl Plugin for AppPlugin {
         app.add_plugins((
             ShaderModelPlugin,
             LoaderPlugin,
-            ShadertoyPlugin,
+            RenderPassRendererPlugin,
             ShadertoyMaterialPlugin,
         ));
     }
