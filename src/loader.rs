@@ -1,9 +1,4 @@
-use std::{
-    array,
-    hash::{BuildHasher, Hash},
-    iter,
-    path::PathBuf,
-};
+use std::{array, hash::BuildHasher, iter, path::PathBuf};
 
 use crate::{
     app::ShaderHandle,
@@ -16,7 +11,7 @@ use bevy::{
     camera::{ImageRenderTarget, RenderTarget, visibility::RenderLayers},
     ecs::bevy_error,
     image::{ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
-    platform::collections::{HashMap, HashSet, hash_map::Entry},
+    platform::collections::{HashMap, hash_map::Entry},
     prelude::*,
     render::render_resource::TextureFormat,
     window::PrimaryWindow,
@@ -97,6 +92,7 @@ fn spawn_shader(
             .iter()
             .filter_map(|input| (!renderpasses.contains_key(&input.id)).then_some(input))
     }) {
+        let hash_id = external_inputs.hasher().hash_one(&input.sampler);
         match external_inputs.entry((&input.id, &input.sampler)) {
             Entry::Occupied(_) => {}
             Entry::Vacant(entry) => {
@@ -104,7 +100,7 @@ fn spawn_shader(
                     input,
                     &asset_server,
                     &images,
-                    external_inputs.hasher(),
+                    hash_id,
                 )?);
             }
         }
@@ -181,6 +177,37 @@ fn spawn_shader(
             .filter_map(|(_, (_, mut processor))| processor.take()),
     );
 
+    let related_renderers: Vec<Entity> = (1usize..)
+        .zip(renderpasses.iter().map(|(_, &renderpass)| renderpass))
+        .filter_map(|(layer, renderpass)| {
+            if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
+                && let Some(&input) = renderpass_output_descriptors.get(output_id)
+                && let Some(channel) = all_inputs.get(&(output_id, &input.sampler))
+            {
+                Some(
+                    commands
+                        .spawn((
+                            BufferedRender,
+                            RenderLayers::layer(layer),
+                            Camera2d,
+                            Camera {
+                                order: -1, //XXX need to order based on dependencies? if A has B as input, need to render B first
+                                ..default()
+                            },
+                            RenderTarget::Image(ImageRenderTarget {
+                                handle: channel.image.clone(),
+                                scale_factor: 1.0,
+                            }),
+                            build_renderer(renderpass, common_glsl.clone(), &all_inputs),
+                        ))
+                        .id(),
+                )
+            } else {
+                None
+            }
+        })
+        .collect();
+
     // Spawn renderpasses
     commands
         .spawn((
@@ -188,31 +215,7 @@ fn spawn_shader(
             RenderLayers::layer(0),
             build_renderer(main_renderpass, common_glsl.clone(), &all_inputs),
         ))
-        .with_related_entities::<ShaderOf>(move |spawner| {
-            for (layer, renderpass) in
-                (1usize..).zip(renderpasses.iter().map(|(_, &renderpass)| renderpass))
-            {
-                if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
-                    && let Some(&input) = renderpass_output_descriptors.get(output_id)
-                    && let Some(channel) = all_inputs.get(&(output_id, &input.sampler))
-                {
-                    spawner.spawn((
-                        BufferedRender,
-                        RenderLayers::layer(layer),
-                        Camera2d,
-                        Camera {
-                            order: -1, //XXX need to order based on dependencies? if A has B as input, need to render B first
-                            ..default()
-                        },
-                        RenderTarget::Image(ImageRenderTarget {
-                            handle: channel.image.clone(),
-                            scale_factor: 1.0,
-                        }),
-                        build_renderer(renderpass, common_glsl.clone(), &all_inputs),
-                    ));
-                }
-            }
-        });
+        .add_related::<ShaderOf>(&related_renderers);
 
     Ok(())
 }
@@ -221,9 +224,8 @@ fn load_external_renderpass_input(
     input: &RenderPassInput,
     asset_server: &Res<AssetServer>,
     images: &Assets<Image>,
-    hasher: &impl BuildHasher,
+    hash_id: u64,
 ) -> Result<(Channel, Option<ImageProcessor>)> {
-    let hash = hasher.hash_one(&input.sampler);
     let sampler = input.sampler.clone().try_into()?;
     let format = if input.sampler.srgb {
         TextureFormat::Rgba8UnormSrgb
@@ -234,7 +236,7 @@ fn load_external_renderpass_input(
     match input.r#type.as_str() {
         "texture" => {
             let image_handle = load_image(
-                format!("https://www.shadertoy.com{}#{hash}", input.filepath),
+                format!("https://www.shadertoy.com{}#{hash_id}", input.filepath),
                 &asset_server,
                 sampler,
                 format,
