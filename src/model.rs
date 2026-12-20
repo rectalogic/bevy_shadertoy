@@ -111,7 +111,7 @@ pub struct RenderPassOutput {
     pub channel: u64,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields)]
 pub struct Sampler {
     filter: String,

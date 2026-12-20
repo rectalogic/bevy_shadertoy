@@ -1,16 +1,22 @@
-use std::{array, path::PathBuf};
+use std::{
+    array,
+    hash::{BuildHasher, Hash},
+    iter,
+    path::PathBuf,
+};
 
 use crate::{
     app::ShaderHandle,
     image_processor::ImageProcessor,
-    model::{RenderPass, ShaderModel},
+    model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
     renderer::{BufferedRender, Channel, ImageType, RenderPassRenderer},
 };
 use bevy::{
     asset::RenderAssetUsages,
     camera::{ImageRenderTarget, RenderTarget, visibility::RenderLayers},
+    ecs::bevy_error,
     image::{ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
-    platform::collections::HashMap,
+    platform::collections::{HashMap, HashSet, hash_map::Entry},
     prelude::*,
     render::render_resource::TextureFormat,
     window::PrimaryWindow,
@@ -71,119 +77,124 @@ fn spawn_shader(
         .map(|renderpass| &renderpass.code)
         .cloned();
 
-    let mut renderpass_output_ids: HashMap<&String, Option<Channel>> = shader
+    let renderpasses: HashMap<&String, &RenderPass> = shader
         .renderpass
         .iter()
-        .filter_map(|renderpass| renderpass.outputs.first().map(|o| (&o.id, None)))
+        .filter(|renderpass| renderpass.r#type != "image" && renderpass.r#type != "common")
+        .filter_map(|renderpass| {
+            renderpass
+                .outputs
+                .first()
+                .map(|output| (&output.id, renderpass))
+        })
         .collect();
 
-    let inputs: HashMap<String, (Channel, Option<ImageProcessor>)> = shader
-        .renderpass
+    let mut external_inputs =
+        HashMap::<(&String, &Sampler), (Channel, Option<ImageProcessor>)>::new();
+    for input in shader.renderpass.iter().flat_map(|renderpass| {
+        renderpass
+            .inputs
+            .iter()
+            .filter_map(|input| (!renderpasses.contains_key(&input.id)).then_some(input))
+    }) {
+        match external_inputs.entry((&input.id, &input.sampler)) {
+            Entry::Occupied(_) => {}
+            Entry::Vacant(entry) => {
+                entry.insert(load_external_renderpass_input(
+                    input,
+                    &asset_server,
+                    &images,
+                    external_inputs.hasher(),
+                )?);
+            }
+        }
+    }
+
+    let mut renderpass_output_descriptors = HashMap::<&String, &RenderPassInput>::new();
+    for (input_id, input) in shader.renderpass.iter().flat_map(|renderpass| {
+        renderpass.inputs.iter().filter_map(|input| {
+            renderpasses
+                .contains_key(&input.id)
+                .then_some((&input.id, input))
+        })
+    }) {
+        match renderpass_output_descriptors.entry(input_id) {
+            Entry::Occupied(entry) => {
+                if entry.get().sampler != input.sampler {
+                    return Err(bevy_error!(
+                        "Renderpass output {input_id} has multiple incompatible samplers"
+                    ));
+                }
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(input);
+            }
+        }
+    }
+    let renderpass_outputs = renderpasses
         .iter()
-        .flat_map(|renderpass| renderpass.inputs.iter())
-        .filter_map(|input| {
+        .map(|(&id, &renderpass)| {
+            if renderpass.r#type != "buffer" {
+                return Err(bevy_error!(
+                    "Unsupported renderpass type {}",
+                    renderpass.r#type
+                ));
+            }
+            let input = *renderpass_output_descriptors
+                .get(id)
+                .ok_or(bevy_error!("Missing renderpass input {} sampler", id))?;
             let format = if input.sampler.srgb {
                 TextureFormat::Rgba8UnormSrgb
             } else {
                 TextureFormat::Rgba8Unorm
             };
-            let image_type = ImageType::try_from(input.r#type.as_str()).ok()?;
-            let channel = if let Some(output_channel) = renderpass_output_ids.get_mut(&input.id) {
-                if matches!(image_type, ImageType::CubeMap) {
-                    return None;
-                };
-                match output_channel {
-                    None => {
-                        let mut image =
-                            Image::new_target_texture(window_size.x, window_size.y, format, None);
-                        if let Ok(sampler) = input.sampler.clone().try_into() {
-                            image.sampler = ImageSampler::Descriptor(sampler);
-                        }
-                        let channel = Channel {
-                            image: images.add(image),
-                            r#type: image_type,
-                        };
-                        *output_channel = Some(channel.clone());
-                        Some((channel, None))
-                    }
-                    Some(channel) => Some((channel.clone(), None)),
-                }
-            } else {
-                let sampler = input.sampler.clone().try_into().ok();
-                match image_type {
-                    ImageType::Texture => {
-                        let image_handle = load_image(
-                            format!("https://www.shadertoy.com{}", input.filepath),
-                            &asset_server,
-                            sampler.clone(),
-                            format,
-                            RenderAssetUsages::RENDER_WORLD,
-                        );
-                        Some((
-                            Channel {
-                                image: image_handle.clone(),
-                                r#type: image_type,
-                            },
-                            //XXX need to track handles, so we don't flip the same loaded url twice - same for cubemaps - need to track urls?
-                            input
-                                .sampler
-                                .vflip
-                                .then_some(ImageProcessor::Vflip(image_handle)),
-                        ))
-                    }
-                    ImageType::CubeMap => {
-                        let image_handle = images.reserve_handle();
-                        Some((
-                            Channel {
-                                image: image_handle.clone(),
-                                r#type: image_type,
-                            },
-                            Some(ImageProcessor::CubeMap {
-                                target: image_handle,
-                                faces: array::from_fn(|i| {
-                                    let url = if i == 0 {
-                                        format!("https://www.shadertoy.com{}", input.filepath)
-                                    } else {
-                                        let mut path = PathBuf::from(&input.filepath);
-                                        let stem =
-                                            path.file_stem().unwrap().to_string_lossy().to_string();
-                                        let ext =
-                                            path.extension().unwrap().to_string_lossy().to_string();
-                                        path.set_file_name(format!("{}_{}.{}", stem, i, ext));
-                                        format!("https://www.shadertoy.com{}", path.display())
-                                    };
-                                    load_image(
-                                        url,
-                                        &asset_server,
-                                        sampler.clone(),
-                                        format,
-                                        RenderAssetUsages::MAIN_WORLD,
-                                    )
-                                }),
-                            }),
-                        ))
-                    }
+            let image_type = match input.r#type.as_str() {
+                "texture" => ImageType::Texture,
+                it => {
+                    return Err(bevy_error!("Unsupported renderpass type {}", it));
                 }
             };
-            channel.map(|channel| (input.id.clone(), channel))
+            let mut image = Image::new_target_texture(window_size.x, window_size.y, format, None);
+            image.sampler = ImageSampler::Descriptor(input.sampler.clone().try_into()?);
+            Ok((
+                (id, &input.sampler),
+                (
+                    Channel {
+                        image: images.add(image),
+                        r#type: image_type,
+                    },
+                    None,
+                ),
+            ))
         })
-        .collect();
+        .collect::<Result<HashMap<(&String, &Sampler), (Channel, Option<ImageProcessor>)>>>()?;
 
+    let all_inputs: HashMap<(&String, &Sampler), Channel> =
+        iter::chain(renderpass_outputs.iter(), external_inputs.iter())
+            .map(|(&k, (channel, _))| (k, channel.clone()))
+            .collect();
+
+    // Spawn image processors
+    commands.spawn_batch(
+        external_inputs
+            .into_iter()
+            .filter_map(|(_, (_, mut processor))| processor.take()),
+    );
+
+    // Spawn renderpasses
     commands
         .spawn((
             Camera2d,
             RenderLayers::layer(0),
-            build_renderer(main_renderpass, common_glsl.clone(), &inputs),
+            build_renderer(main_renderpass, common_glsl.clone(), &all_inputs),
         ))
-        .with_related_entities::<ShaderOf>(|spawner| {
-            for (layer, renderpass) in (1usize..).zip(
-                shader
-                    .renderpass
-                    .iter()
-                    .filter(|renderpass| renderpass.r#type == "buffer"),
-            ) {
+        .with_related_entities::<ShaderOf>(move |spawner| {
+            for (layer, renderpass) in
+                (1usize..).zip(renderpasses.iter().map(|(_, &renderpass)| renderpass))
+            {
                 if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
-                    && let Some((channel, _)) = inputs.get(output_id)
+                    && let Some(&input) = renderpass_output_descriptors.get(output_id)
+                    && let Some(channel) = all_inputs.get(&(output_id, &input.sampler))
                 {
                     spawner.spawn((
                         BufferedRender,
@@ -197,37 +208,96 @@ fn spawn_shader(
                             handle: channel.image.clone(),
                             scale_factor: 1.0,
                         }),
-                        build_renderer(renderpass, common_glsl.clone(), &inputs),
+                        build_renderer(renderpass, common_glsl.clone(), &all_inputs),
                     ));
                 }
             }
         });
 
-    // Spawn image processors
-    commands.spawn_batch(
-        inputs
-            .into_iter()
-            .filter_map(|(_, (_, processor))| processor),
-    );
-
     Ok(())
+}
+
+fn load_external_renderpass_input(
+    input: &RenderPassInput,
+    asset_server: &Res<AssetServer>,
+    images: &Assets<Image>,
+    hasher: &impl BuildHasher,
+) -> Result<(Channel, Option<ImageProcessor>)> {
+    let hash = hasher.hash_one(&input.sampler);
+    let sampler = input.sampler.clone().try_into()?;
+    let format = if input.sampler.srgb {
+        TextureFormat::Rgba8UnormSrgb
+    } else {
+        TextureFormat::Rgba8Unorm
+    };
+
+    match input.r#type.as_str() {
+        "texture" => {
+            let image_handle = load_image(
+                format!("https://www.shadertoy.com{}#{hash}", input.filepath),
+                &asset_server,
+                sampler,
+                format,
+                RenderAssetUsages::RENDER_WORLD,
+            );
+            Ok((
+                Channel {
+                    image: image_handle.clone(),
+                    r#type: ImageType::Texture, //XXX make Channel an enum Texture/CubeMap
+                },
+                input
+                    .sampler
+                    .vflip
+                    .then_some(ImageProcessor::Vflip(image_handle)),
+            ))
+        }
+        "cubemap" => {
+            let image_handle = images.reserve_handle();
+            Ok((
+                Channel {
+                    image: image_handle.clone(),
+                    r#type: ImageType::CubeMap,
+                },
+                Some(ImageProcessor::CubeMap {
+                    target: image_handle,
+                    faces: array::from_fn(|i| {
+                        let url = if i == 0 {
+                            format!("https://www.shadertoy.com{}", input.filepath)
+                        } else {
+                            let mut path = PathBuf::from(&input.filepath);
+                            let stem = path.file_stem().unwrap().to_string_lossy().to_string();
+                            let ext = path.extension().unwrap().to_string_lossy().to_string();
+                            path.set_file_name(format!("{}_{}.{}", stem, i, ext));
+                            format!("https://www.shadertoy.com{}", path.display())
+                        };
+                        load_image(
+                            url,
+                            &asset_server,
+                            sampler.clone(),
+                            format,
+                            RenderAssetUsages::MAIN_WORLD,
+                        )
+                    }),
+                }),
+            ))
+        }
+        t => Err(bevy_error!("Unsupported input type {}", t)),
+    }
 }
 
 fn load_image(
     url: String,
     asset_server: &Res<AssetServer>,
-    sampler: Option<ImageSamplerDescriptor>,
+    sampler: ImageSamplerDescriptor,
     format: TextureFormat,
     asset_usage: RenderAssetUsages,
 ) -> Handle<Image> {
     asset_server
         .load_builder()
         .with_settings(move |settings: &mut ImageLoaderSettings| {
-            if let Some(sampler) = sampler.clone() {
-                settings.texture_format = Some(format);
-                settings.sampler = ImageSampler::Descriptor(sampler);
-                settings.asset_usage = asset_usage;
-            }
+            settings.texture_format = Some(format);
+            settings.sampler = ImageSampler::Descriptor(sampler.clone());
+            settings.asset_usage = asset_usage;
         })
         .load::<Image>(url)
 }
@@ -235,11 +305,11 @@ fn load_image(
 fn build_renderer(
     renderpass: &RenderPass,
     common_glsl: Option<String>,
-    inputs: &HashMap<String, (Channel, Option<ImageProcessor>)>,
+    inputs: &HashMap<(&String, &Sampler), Channel>,
 ) -> RenderPassRenderer {
     let mut channels: [Option<Channel>; 4] = [None, None, None, None];
     for input in &renderpass.inputs {
-        channels[input.channel as usize] = inputs.get(&input.id).map(|(c, _)| c).cloned();
+        channels[input.channel as usize] = inputs.get(&(&input.id, &input.sampler)).cloned();
     }
     RenderPassRenderer {
         shader: renderpass.code.clone(),
