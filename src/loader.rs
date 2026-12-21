@@ -9,7 +9,7 @@ use crate::{
     app::ShaderHandle,
     image_processor::ImageProcessor,
     model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
-    renderer::{BufferedRender, Channel, RenderPassRenderer},
+    renderer::{Channel, RenderPassRenderer, RenderTextures},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -156,7 +156,12 @@ fn spawn_shader(
             image.sampler = ImageSampler::Descriptor(input.sampler.clone().try_into()?);
             Ok((
                 (id, &input.sampler),
-                (Channel::Texture(images.add(image)), None),
+                (
+                    Channel::RenderTexture(RenderTextures {
+                        handles: (images.add(image.clone()), images.add(image)),
+                    }),
+                    None,
+                ),
             ))
         })
         .collect::<Result<HashMap<(&String, &Sampler), (Channel, Option<ImageProcessor>)>>>()?;
@@ -178,12 +183,13 @@ fn spawn_shader(
         .filter_map(|(layer, renderpass)| {
             if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
                 && let Some(&input) = renderpass_output_descriptors.get(output_id)
-                && let Some(Channel::Texture(image)) = all_inputs.get(&(output_id, &input.sampler))
+                && let Some(Channel::RenderTexture(textures)) =
+                    all_inputs.get(&(output_id, &input.sampler))
             {
                 Some(
                     commands
                         .spawn((
-                            BufferedRender,
+                            textures.clone(),
                             RenderLayers::layer(layer),
                             Camera2d,
                             Camera {
@@ -191,7 +197,7 @@ fn spawn_shader(
                                 ..default()
                             },
                             RenderTarget::Image(ImageRenderTarget {
-                                handle: image.clone(),
+                                handle: textures.handles.0.clone(),
                                 scale_factor: 1.0,
                             }),
                             build_renderer(renderpass, common_glsl.clone(), &all_inputs),

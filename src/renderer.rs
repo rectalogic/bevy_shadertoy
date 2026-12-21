@@ -27,6 +27,12 @@ impl Plugin for RenderPassRendererPlugin {
 pub enum Channel {
     Texture(Handle<Image>),
     CubeMap(Handle<Image>),
+    RenderTexture(RenderTextures),
+}
+
+#[derive(Component, Clone, Debug)]
+pub struct RenderTextures {
+    pub handles: (Handle<Image>, Handle<Image>),
 }
 
 #[derive(Component, Default, Clone)]
@@ -35,9 +41,6 @@ pub struct RenderPassRenderer {
     pub common: Option<String>,
     pub channels: [Option<Channel>; 4],
 }
-
-#[derive(Component, Default, Copy, Clone)]
-pub struct BufferedRender;
 
 fn on_insert_renderer(
     event: On<Insert<RenderPassRenderer>>,
@@ -69,7 +72,13 @@ fn on_insert_renderer(
         .channels
         .iter()
         .map(|channel| {
-            if let Some(Channel::Texture(handle) | Channel::CubeMap(handle)) = channel
+            if let Some(
+                Channel::Texture(handle)
+                | Channel::CubeMap(handle)
+                | Channel::RenderTexture(RenderTextures {
+                    handles: (_, handle),
+                }),
+            ) = channel
                 && let Some(image) = images.get(handle)
             {
                 (image.size_f32(), 1.0).into()
@@ -82,8 +91,22 @@ fn on_insert_renderer(
         .expect("length 4");
 
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
-        if let Some(Channel::Texture(handle)) = channel {
+        if let Some(
+            Channel::Texture(handle)
+            | Channel::RenderTexture(RenderTextures {
+                handles: (_, handle),
+            }),
+        ) = channel
+        {
             Some(handle.clone())
+        } else {
+            None
+        }
+    }
+
+    fn rendertex(channel: &Option<Channel>) -> Option<RenderTextures> {
+        if let Some(Channel::RenderTexture(render_textures)) = channel {
+            Some(render_textures.clone())
         } else {
             None
         }
@@ -107,6 +130,10 @@ fn on_insert_renderer(
         i_channel_cube1: cube(&renderer.channels[1]),
         i_channel_cube2: cube(&renderer.channels[2]),
         i_channel_cube3: cube(&renderer.channels[3]),
+        i_channel_render_textures0: rendertex(&renderer.channels[0]),
+        i_channel_render_textures1: rendertex(&renderer.channels[1]),
+        i_channel_render_textures2: rendertex(&renderer.channels[2]),
+        i_channel_render_textures3: rendertex(&renderer.channels[3]),
         uniforms: ShadertoyUniforms {
             i_channel_resolution: channel_resolutions,
             i_date: Vec4::new(
@@ -129,6 +156,7 @@ fn on_insert_renderer(
     Ok(())
 }
 
+#[expect(clippy::too_many_arguments)]
 fn update_uniforms(
     shadertoy_materials: Query<&MeshMaterial2d<ShadertoyMaterial>>,
     time: Res<Time>,
@@ -137,6 +165,8 @@ fn update_uniforms(
     buttons: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
     mut materials: ResMut<Assets<ShadertoyMaterial>>,
+    q_render_textures: Query<(&RenderTextures, &mut RenderTarget)>,
+    mut swap_rendertextures: Local<bool>,
 ) {
     let now = time.elapsed_secs();
     // gl_FragCoord is physical pixels, so i_resolution should be too
@@ -151,8 +181,38 @@ fn update_uniforms(
     }
     let frame_rate = frame_timestamps.len() as f32;
     let gamepad = gamepads.iter().next();
+
+    for (render_textures, mut render_target) in q_render_textures {
+        if let RenderTarget::Image(target) = render_target.as_mut() {
+            target.handle = if *swap_rendertextures {
+                render_textures.handles.1.clone()
+            } else {
+                render_textures.handles.0.clone()
+            };
+        }
+    }
+
+    fn swap_tex(render_textures: &Option<RenderTextures>, swap: bool) -> Option<Handle<Image>> {
+        render_textures.as_ref().map(|rt| {
+            if swap {
+                rt.handles.0.clone()
+            } else {
+                rt.handles.1.clone()
+            }
+        })
+    }
+
     for shadertoy_material in &shadertoy_materials {
         if let Some(mut material) = materials.get_mut(&shadertoy_material.0) {
+            material.i_channel_tex0 =
+                swap_tex(&material.i_channel_render_textures0, *swap_rendertextures);
+            material.i_channel_tex1 =
+                swap_tex(&material.i_channel_render_textures1, *swap_rendertextures);
+            material.i_channel_tex2 =
+                swap_tex(&material.i_channel_render_textures2, *swap_rendertextures);
+            material.i_channel_tex3 =
+                swap_tex(&material.i_channel_render_textures3, *swap_rendertextures);
+
             material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
             material.uniforms.i_time_delta = time.delta_secs();
@@ -222,34 +282,39 @@ fn update_uniforms(
                 material.uniforms.i_gamepad.connected = 1.0;
             }
         }
+
+        *swap_rendertextures = !*swap_rendertextures; // XXX use DropGuard?
     }
 }
 
 fn resize_render_buffers(
     mut resize_reader: MessageReader<WindowResized>,
     window: Single<&Window, With<PrimaryWindow>>,
-    targets: Query<&RenderTarget, With<BufferedRender>>,
+    render_textures: Query<&RenderTextures>,
     mut images: ResMut<Assets<Image>>,
 ) {
     if resize_reader.read().count() > 0 {
         let size = window.physical_size();
-        for handle in targets.iter().filter_map(|target| target.as_image()) {
-            if let Some(image) = images.get(handle) {
-                if image.size() == size {
-                    continue;
-                };
-            } else {
-                continue;
-            };
-
-            if let Some(mut image) = images.get_mut(handle) {
-                image.resize(Extent3d {
-                    width: size.x,
-                    height: size.y,
-                    ..default()
-                });
-            }
+        for render_texture in render_textures.iter() {
+            resize(size, &render_texture.handles.0, &mut images);
+            resize(size, &render_texture.handles.1, &mut images);
         }
+    }
+}
+
+fn resize(size: UVec2, handle: &Handle<Image>, images: &mut Assets<Image>) {
+    if let Some(image) = images.get(handle)
+        && image.size() == size
+    {
+        return;
+    };
+
+    if let Some(mut image) = images.get_mut(handle) {
+        image.resize(Extent3d {
+            width: size.x,
+            height: size.y,
+            ..default()
+        });
     }
 }
 
