@@ -158,7 +158,8 @@ fn spawn_shader(
                 (id, &input.sampler),
                 (
                     Channel::RenderTexture(RenderTextures {
-                        handles: (images.add(image.clone()), images.add(image)),
+                        front: images.add(image.clone()),
+                        back: images.add(image),
                     }),
                     None,
                 ),
@@ -197,7 +198,7 @@ fn spawn_shader(
                                 ..default()
                             },
                             RenderTarget::Image(ImageRenderTarget {
-                                handle: textures.handles.0.clone(),
+                                handle: textures.front.clone(),
                                 scale_factor: 1.0,
                             }),
                             build_renderer(renderpass, common_glsl.clone(), &all_inputs),

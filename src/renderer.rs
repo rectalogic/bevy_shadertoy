@@ -32,7 +32,8 @@ pub enum Channel {
 
 #[derive(Component, Clone, Debug)]
 pub struct RenderTextures {
-    pub handles: (Handle<Image>, Handle<Image>),
+    pub front: Handle<Image>,
+    pub back: Handle<Image>,
 }
 
 #[derive(Component, Default, Clone)]
@@ -75,9 +76,7 @@ fn on_insert_renderer(
             if let Some(
                 Channel::Texture(handle)
                 | Channel::CubeMap(handle)
-                | Channel::RenderTexture(RenderTextures {
-                    handles: (_, handle),
-                }),
+                | Channel::RenderTexture(RenderTextures { back: handle, .. }),
             ) = channel
                 && let Some(image) = images.get(handle)
             {
@@ -92,10 +91,7 @@ fn on_insert_renderer(
 
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
         if let Some(
-            Channel::Texture(handle)
-            | Channel::RenderTexture(RenderTextures {
-                handles: (_, handle),
-            }),
+            Channel::Texture(handle) | Channel::RenderTexture(RenderTextures { back: handle, .. }),
         ) = channel
         {
             Some(handle.clone())
@@ -185,9 +181,9 @@ fn update_uniforms(
     for (render_textures, mut render_target) in q_render_textures {
         if let RenderTarget::Image(target) = render_target.as_mut() {
             target.handle = if *swap_rendertextures {
-                render_textures.handles.1.clone()
+                render_textures.back.clone()
             } else {
-                render_textures.handles.0.clone()
+                render_textures.front.clone()
             };
         }
     }
@@ -195,9 +191,9 @@ fn update_uniforms(
     fn swap_tex(render_textures: &Option<RenderTextures>, swap: bool) -> Option<Handle<Image>> {
         render_textures.as_ref().map(|rt| {
             if swap {
-                rt.handles.0.clone()
+                rt.front.clone()
             } else {
-                rt.handles.1.clone()
+                rt.back.clone()
             }
         })
     }
@@ -296,8 +292,8 @@ fn resize_render_buffers(
     if resize_reader.read().count() > 0 {
         let size = window.physical_size();
         for render_texture in render_textures.iter() {
-            resize(size, &render_texture.handles.0, &mut images);
-            resize(size, &render_texture.handles.1, &mut images);
+            resize(size, &render_texture.front, &mut images);
+            resize(size, &render_texture.back, &mut images);
         }
     }
 }
