@@ -1,5 +1,5 @@
 use bevy::{
-    asset::{UnapprovedPathMode, io::web::WebAssetPlugin},
+    asset::{AssetMetaCheck, UnapprovedPathMode, io::web::WebAssetPlugin},
     prelude::*,
 };
 use shadertoy::AppPlugin;
@@ -17,6 +17,7 @@ fn main() {
                 })
                 .set(AssetPlugin {
                     unapproved_path_mode: UnapprovedPathMode::Allow,
+                    meta_check: AssetMetaCheck::Never,
                     ..default()
                 })
                 .set(WebAssetPlugin {

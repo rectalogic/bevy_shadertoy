@@ -1,4 +1,9 @@
-use std::{array, hash::BuildHasher, iter, path::PathBuf};
+use std::{
+    array,
+    hash::BuildHasher,
+    iter,
+    path::{Path, PathBuf},
+};
 
 use crate::{
     app::ShaderHandle,
@@ -90,7 +95,7 @@ fn spawn_shader(
         renderpass
             .inputs
             .iter()
-            .filter_map(|input| (!renderpasses.contains_key(&input.id)).then_some(input))
+            .filter(|input| !renderpasses.contains_key(&input.id))
     }) {
         let hash_id = external_inputs.hasher().hash_one(&input.sampler);
         match external_inputs.entry((&input.id, &input.sampler)) {
@@ -171,11 +176,11 @@ fn spawn_shader(
             .collect();
 
     // Spawn image processors
-    commands.spawn_batch(
-        external_inputs
-            .into_iter()
-            .filter_map(|(_, (_, mut processor))| processor.take()),
-    );
+    let processors: Vec<ImageProcessor> = external_inputs
+        .into_iter()
+        .filter_map(|(_, (_, mut processor))| processor.take())
+        .collect();
+    commands.spawn_batch(processors);
 
     let related_renderers: Vec<Entity> = (1usize..)
         .zip(renderpasses.iter().map(|(_, &renderpass)| renderpass))
@@ -235,9 +240,15 @@ fn load_external_renderpass_input(
 
     match input.r#type.as_str() {
         "texture" => {
+            let suffix = Path::new(&input.filepath).extension().unwrap_or_default();
             let image_handle = load_image(
-                format!("https://www.shadertoy.com{}#{hash_id}", input.filepath),
-                &asset_server,
+                //XXX # is treated as asset label, ? destroys suffix
+                format!(
+                    "https://www.shadertoy.com{}?{hash_id}.{}",
+                    input.filepath,
+                    suffix.display()
+                ),
+                asset_server,
                 sampler,
                 format,
                 RenderAssetUsages::RENDER_WORLD,
@@ -274,7 +285,7 @@ fn load_external_renderpass_input(
                         };
                         load_image(
                             url,
-                            &asset_server,
+                            asset_server,
                             sampler.clone(),
                             format,
                             RenderAssetUsages::MAIN_WORLD,

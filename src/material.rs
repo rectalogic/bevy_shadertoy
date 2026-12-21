@@ -40,7 +40,7 @@ impl From<&ShadertoyMaterial> for ShadertoyMaterialKey {
     }
 }
 
-#[derive(Clone, ShaderType, Default)]
+#[derive(Clone, ShaderType, Default, Debug)]
 pub struct GamepadUniforms {
     pub stick: [Vec4; 2],
     pub buttons: Vec4,
@@ -52,7 +52,7 @@ pub struct GamepadUniforms {
     pub connected: f32,
 }
 
-#[derive(Clone, ShaderType, Default)]
+#[derive(Clone, ShaderType, Default, Debug)]
 pub struct ShadertoyUniforms {
     pub i_resolution: Vec3,
     pub i_time: f32,
@@ -67,7 +67,7 @@ pub struct ShadertoyUniforms {
     pub i_gamepad: GamepadUniforms,
 }
 
-#[derive(Asset, Clone, AsBindGroup, TypePath, Default)]
+#[derive(Asset, Clone, AsBindGroup, TypePath, Default, Debug)]
 #[bind_group_data(ShadertoyMaterialKey)]
 pub struct ShadertoyMaterial {
     #[uniform(1)]
