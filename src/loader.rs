@@ -9,7 +9,7 @@ use crate::{
     app::ShaderHandle,
     image_processor::ImageProcessor,
     model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
-    renderer::{BufferedRender, Channel, ImageType, RenderPassRenderer},
+    renderer::{BufferedRender, Channel, RenderPassRenderer},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -149,23 +149,14 @@ fn spawn_shader(
             } else {
                 TextureFormat::Rgba8Unorm
             };
-            let image_type = match input.r#type.as_str() {
-                "texture" => ImageType::Texture,
-                it => {
-                    return Err(bevy_error!("Unsupported renderpass type {}", it));
-                }
+            if "texture" != input.r#type.as_str() {
+                return Err(bevy_error!("Unsupported renderpass type {}", input.r#type));
             };
             let mut image = Image::new_target_texture(window_size.x, window_size.y, format, None);
             image.sampler = ImageSampler::Descriptor(input.sampler.clone().try_into()?);
             Ok((
                 (id, &input.sampler),
-                (
-                    Channel {
-                        image: images.add(image),
-                        r#type: image_type,
-                    },
-                    None,
-                ),
+                (Channel::Texture(images.add(image)), None),
             ))
         })
         .collect::<Result<HashMap<(&String, &Sampler), (Channel, Option<ImageProcessor>)>>>()?;
@@ -187,7 +178,7 @@ fn spawn_shader(
         .filter_map(|(layer, renderpass)| {
             if let Some(output_id) = renderpass.outputs.first().map(|o| &o.id)
                 && let Some(&input) = renderpass_output_descriptors.get(output_id)
-                && let Some(channel) = all_inputs.get(&(output_id, &input.sampler))
+                && let Some(Channel::Texture(image)) = all_inputs.get(&(output_id, &input.sampler))
             {
                 Some(
                     commands
@@ -200,7 +191,7 @@ fn spawn_shader(
                                 ..default()
                             },
                             RenderTarget::Image(ImageRenderTarget {
-                                handle: channel.image.clone(),
+                                handle: image.clone(),
                                 scale_factor: 1.0,
                             }),
                             build_renderer(renderpass, common_glsl.clone(), &all_inputs),
@@ -254,10 +245,7 @@ fn load_external_renderpass_input(
                 RenderAssetUsages::RENDER_WORLD,
             );
             Ok((
-                Channel {
-                    image: image_handle.clone(),
-                    r#type: ImageType::Texture, //XXX make Channel an enum Texture/CubeMap
-                },
+                Channel::Texture(image_handle.clone()),
                 input
                     .sampler
                     .vflip
@@ -267,10 +255,7 @@ fn load_external_renderpass_input(
         "cubemap" => {
             let image_handle = images.reserve_handle();
             Ok((
-                Channel {
-                    image: image_handle.clone(),
-                    r#type: ImageType::CubeMap,
-                },
+                Channel::CubeMap(image_handle.clone()),
                 Some(ImageProcessor::CubeMap {
                     target: image_handle,
                     faces: array::from_fn(|i| {

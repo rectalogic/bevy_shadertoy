@@ -12,7 +12,7 @@ use bevy::{
 };
 use naga::{back::wgsl, front::glsl};
 
-use crate::renderer::{Channel, ImageType, RenderPassRenderer};
+use crate::renderer::{Channel, RenderPassRenderer};
 
 pub struct ShadertoyMaterialPlugin;
 
@@ -112,18 +112,11 @@ impl ShadertoyMaterial {
         .into_iter()
         .chain(renderer.channels.iter().enumerate().map(
             |(index, channel)| match channel {
-                None
-                | Some(Channel {
-                    r#type: ImageType::Texture,
-                    ..
-                }) => (
+                None | Some(Channel::Texture(_)) => (
                     format!("iChannel{index}"),
                     format!("sampler2D(iChannel{index}_tex, channel{index}_tex_sampler)"),
                 ),
-                Some(Channel {
-                    r#type: ImageType::CubeMap,
-                    ..
-                }) => (
+                Some(Channel::CubeMap(_)) => (
                     format!("iChannel{index}"),
                     format!("samplerCube(iChannel{index}_cube, channel{index}_cube_sampler)"),
                 ),

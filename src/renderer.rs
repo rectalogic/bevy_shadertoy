@@ -7,7 +7,6 @@ use crate::{
 use bevy::{
     asset::RenderAssetUsages,
     camera::RenderTarget,
-    ecs::bevy_error,
     mesh::PrimitiveTopology,
     prelude::*,
     render::render_resource::Extent3d,
@@ -24,29 +23,10 @@ impl Plugin for RenderPassRendererPlugin {
     }
 }
 
-#[derive(Default, Copy, Clone)]
-pub enum ImageType {
-    #[default]
-    Texture,
-    CubeMap,
-}
-
-impl TryFrom<&str> for ImageType {
-    type Error = BevyError;
-
-    fn try_from(value: &str) -> Result<Self> {
-        match value {
-            "texture" => Ok(ImageType::Texture),
-            "cubemap" => Ok(ImageType::CubeMap),
-            _ => Err(bevy_error!("Unsupported image type {}", value)),
-        }
-    }
-}
-
-#[derive(Default, Clone)]
-pub struct Channel {
-    pub image: Handle<Image>,
-    pub r#type: ImageType,
+#[derive(Clone)]
+pub enum Channel {
+    Texture(Handle<Image>),
+    CubeMap(Handle<Image>),
 }
 
 #[derive(Component, Default, Clone)]
@@ -89,7 +69,7 @@ fn on_insert_renderer(
         .channels
         .iter()
         .map(|channel| {
-            if let Some(Channel { image: handle, .. }) = channel
+            if let Some(Channel::Texture(handle) | Channel::CubeMap(handle)) = channel
                 && let Some(image) = images.get(handle)
             {
                 (image.size_f32(), 1.0).into()
@@ -102,15 +82,19 @@ fn on_insert_renderer(
         .expect("length 4");
 
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
-        channel
-            .as_ref()
-            .and_then(|c| (matches!(c.r#type, ImageType::Texture)).then_some(c.image.clone()))
+        if let Some(Channel::Texture(handle)) = channel {
+            Some(handle.clone())
+        } else {
+            None
+        }
     }
 
     fn cube(channel: &Option<Channel>) -> Option<Handle<Image>> {
-        channel
-            .as_ref()
-            .and_then(|c| (matches!(c.r#type, ImageType::CubeMap)).then_some(c.image.clone()))
+        if let Some(Channel::CubeMap(handle)) = channel {
+            Some(handle.clone())
+        } else {
+            None
+        }
     }
 
     let material = ShadertoyMaterial {
