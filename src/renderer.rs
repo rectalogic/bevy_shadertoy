@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::{collections::VecDeque, mem::DropGuard};
 
 use crate::{
     image_processor::ImageProcessorPlugin,
@@ -195,8 +195,11 @@ fn update_uniforms(
     gamepads: Query<&Gamepad>,
     mut materials: ResMut<Assets<ShadertoyMaterial>>,
     q_render_textures: Query<(&SwapChain, &mut RenderTarget)>,
-    mut swap_rendertextures: Local<bool>,
+    swap_rendertextures: Local<bool>,
 ) {
+    let swap = *swap_rendertextures;
+    let _swap = DropGuard::new(swap_rendertextures, |mut s| *s = !*s);
+
     let now = time.elapsed_secs();
     // gl_FragCoord is physical pixels, so i_resolution should be too
     let resolution = Vec3::new(
@@ -213,7 +216,7 @@ fn update_uniforms(
 
     for (render_textures, mut render_target) in q_render_textures {
         if let RenderTarget::Image(target) = render_target.as_mut() {
-            target.handle = render_textures.backbuffer(*swap_rendertextures).clone();
+            target.handle = render_textures.backbuffer(swap).clone();
         }
     }
 
@@ -222,19 +225,19 @@ fn update_uniforms(
             material.i_channel_tex0 = material
                 .i_channel_swapchain0
                 .as_ref()
-                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(swap).clone());
             material.i_channel_tex1 = material
                 .i_channel_swapchain1
                 .as_ref()
-                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(swap).clone());
             material.i_channel_tex2 = material
                 .i_channel_swapchain2
                 .as_ref()
-                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(swap).clone());
             material.i_channel_tex3 = material
                 .i_channel_swapchain3
                 .as_ref()
-                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(swap).clone());
 
             material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
@@ -306,8 +309,6 @@ fn update_uniforms(
             }
         }
     }
-
-    *swap_rendertextures = !*swap_rendertextures;
 }
 
 fn resize_render_buffers(

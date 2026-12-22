@@ -118,8 +118,7 @@ pub struct Sampler {
     wrap: String,
     #[serde(deserialize_with = "bool_from_string")]
     pub vflip: bool,
-    #[serde(deserialize_with = "bool_from_string")]
-    pub srgb: bool,
+    pub srgb: String,
     pub internal: String,
     anisotropy: u16,
 }

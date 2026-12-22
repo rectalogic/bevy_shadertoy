@@ -144,12 +144,16 @@ fn spawn_shader(
             let input = *renderpass_output_descriptors
                 .get(id)
                 .ok_or(bevy_error!("Missing renderpass input {} sampler", id))?;
-            // Shadertoy buffers are RGBA32F (C4F32)
-            let format = TextureFormat::Rgba32Float;
             if "texture" != input.r#type.as_str() {
                 return Err(bevy_error!("Unsupported renderpass type {}", input.r#type));
             };
-            let mut image = Image::new_target_texture(window_size.x, window_size.y, format, None);
+            // Shadertoy buffers are RGBA32F (C4F32)
+            let mut image = Image::new_target_texture(
+                window_size.x,
+                window_size.y,
+                TextureFormat::Rgba32Float,
+                None,
+            );
             image.sampler = ImageSampler::Descriptor(input.sampler.clone().try_into()?);
             Ok((
                 (id, &input.sampler),
@@ -227,12 +231,6 @@ fn load_external_renderpass_input(
     hash_id: u64,
 ) -> Result<(Channel, Option<ImageProcessor>)> {
     let sampler = input.sampler.clone().try_into()?;
-    let format = if input.sampler.srgb {
-        TextureFormat::Rgba8UnormSrgb
-    } else {
-        TextureFormat::Rgba8Unorm
-    };
-
     match input.r#type.as_str() {
         "texture" => {
             let suffix = Path::new(&input.filepath).extension().unwrap_or_default();
@@ -245,7 +243,7 @@ fn load_external_renderpass_input(
                 ),
                 asset_server,
                 sampler,
-                format,
+                TextureFormat::Rgba8Unorm,
                 RenderAssetUsages::RENDER_WORLD,
             );
             Ok((
@@ -276,7 +274,7 @@ fn load_external_renderpass_input(
                             url,
                             asset_server,
                             sampler.clone(),
-                            format,
+                            TextureFormat::Rgba8Unorm,
                             RenderAssetUsages::MAIN_WORLD,
                         )
                     }),
