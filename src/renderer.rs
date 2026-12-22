@@ -32,21 +32,32 @@ pub enum Channel {
 
 #[derive(Component, Clone, Debug)]
 pub struct SwapChain {
-    front: Handle<Image>,
-    back: Handle<Image>,
+    screenbuffer: Handle<Image>,
+    backbuffer: Handle<Image>,
 }
 
 impl SwapChain {
-    pub fn new(front: Handle<Image>, back: Handle<Image>) -> Self {
-        Self { front, back }
+    pub fn new(screenbuffer: Handle<Image>, backbuffer: Handle<Image>) -> Self {
+        Self {
+            screenbuffer,
+            backbuffer,
+        }
     }
 
-    pub fn front(&self, swap: bool) -> &Handle<Image> {
-        if swap { &self.back } else { &self.front }
+    pub fn screenbuffer(&self, swap: bool) -> &Handle<Image> {
+        if swap {
+            &self.backbuffer
+        } else {
+            &self.screenbuffer
+        }
     }
 
-    pub fn back(&self, swap: bool) -> &Handle<Image> {
-        if swap { &self.front } else { &self.back }
+    pub fn backbuffer(&self, swap: bool) -> &Handle<Image> {
+        if swap {
+            &self.screenbuffer
+        } else {
+            &self.backbuffer
+        }
     }
 }
 
@@ -90,7 +101,9 @@ fn on_insert_renderer(
             if let Some(
                 Channel::Texture(handle)
                 | Channel::CubeMap(handle)
-                | Channel::RenderTexture(SwapChain { back: handle, .. }),
+                | Channel::RenderTexture(SwapChain {
+                    backbuffer: handle, ..
+                }),
             ) = channel
                 && let Some(image) = images.get(handle)
             {
@@ -105,7 +118,10 @@ fn on_insert_renderer(
 
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
         if let Some(
-            Channel::Texture(handle) | Channel::RenderTexture(SwapChain { back: handle, .. }),
+            Channel::Texture(handle)
+            | Channel::RenderTexture(SwapChain {
+                backbuffer: handle, ..
+            }),
         ) = channel
         {
             Some(handle.clone())
@@ -194,7 +210,7 @@ fn update_uniforms(
 
     for (render_textures, mut render_target) in q_render_textures {
         if let RenderTarget::Image(target) = render_target.as_mut() {
-            target.handle = render_textures.front(*swap_rendertextures).clone();
+            target.handle = render_textures.backbuffer(*swap_rendertextures).clone();
         }
     }
 
@@ -203,19 +219,19 @@ fn update_uniforms(
             material.i_channel_tex0 = material
                 .i_channel_swapchain0
                 .as_ref()
-                .map(|chain| chain.back(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
             material.i_channel_tex1 = material
                 .i_channel_swapchain1
                 .as_ref()
-                .map(|chain| chain.back(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
             material.i_channel_tex2 = material
                 .i_channel_swapchain2
                 .as_ref()
-                .map(|chain| chain.back(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
             material.i_channel_tex3 = material
                 .i_channel_swapchain3
                 .as_ref()
-                .map(|chain| chain.back(*swap_rendertextures).clone());
+                .map(|chain| chain.screenbuffer(*swap_rendertextures).clone());
 
             material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
@@ -300,8 +316,8 @@ fn resize_render_buffers(
     if resize_reader.read().count() > 0 {
         let size = window.physical_size();
         for render_texture in render_textures.iter() {
-            resize(size, render_texture.front(false), &mut images);
-            resize(size, render_texture.back(false), &mut images);
+            resize(size, render_texture.screenbuffer(false), &mut images);
+            resize(size, render_texture.backbuffer(false), &mut images);
         }
     }
 }

@@ -198,7 +198,7 @@ fn spawn_shader(
                                 ..default()
                             },
                             RenderTarget::Image(ImageRenderTarget {
-                                handle: textures.front(false).clone(),
+                                handle: textures.backbuffer(false).clone(),
                                 scale_factor: 1.0,
                             }),
                             build_renderer(renderpass, common_glsl.clone(), &all_inputs),
