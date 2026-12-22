@@ -119,7 +119,10 @@ impl ShadertoyMaterial {
         }
         defines.extend(renderer.channels.iter().enumerate().map(
             |(index, channel)| match channel {
-                None | Some(Channel::Texture(_)) | Some(Channel::RenderTexture { .. }) => (
+                None
+                | Some(Channel::Texture(_))
+                | Some(Channel::Keyboard(_))
+                | Some(Channel::RenderTexture { .. }) => (
                     format!("iChannel{index}"),
                     format!("sampler2D(iChannel{index}_tex, channel{index}_tex_sampler)"),
                 ),

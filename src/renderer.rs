@@ -27,6 +27,7 @@ impl Plugin for RenderPassRendererPlugin {
 pub enum Channel {
     Texture(Handle<Image>),
     CubeMap(Handle<Image>),
+    Keyboard(Handle<Image>),
     RenderTexture(SwapChain),
 }
 
@@ -104,6 +105,7 @@ fn on_insert_renderer(
             if let Some(
                 Channel::Texture(handle)
                 | Channel::CubeMap(handle)
+                | Channel::Keyboard(handle)
                 | Channel::RenderTexture(SwapChain {
                     backbuffer: handle, ..
                 }),
@@ -122,6 +124,7 @@ fn on_insert_renderer(
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
         if let Some(
             Channel::Texture(handle)
+            | Channel::Keyboard(handle)
             | Channel::RenderTexture(SwapChain {
                 backbuffer: handle, ..
             }),

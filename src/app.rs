@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    keyboard::KeyboardPlugin,
     loader::LoaderPlugin,
     material::ShadertoyMaterialPlugin,
     model::{ShaderModel, ShaderModelPlugin},
@@ -16,6 +17,7 @@ impl Plugin for AppPlugin {
             LoaderPlugin,
             RenderPassRendererPlugin,
             ShadertoyMaterialPlugin,
+            KeyboardPlugin,
         ));
     }
 

@@ -8,6 +8,7 @@ use std::{
 use crate::{
     app::ShaderHandle,
     image_processor::ImageProcessor,
+    keyboard::{KeyboardTexture, keyboard_image},
     model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
     renderer::{Channel, RenderPassRenderer, SwapChain},
 };
@@ -41,6 +42,7 @@ pub struct ShaderOf(Entity);
 #[relationship_target(relationship = ShaderOf, linked_spawn)]
 pub struct MainShader(Vec<Entity>);
 
+#[expect(clippy::too_many_arguments)]
 fn spawn_shader(
     mut shader_handle: ResMut<ShaderHandle>,
     shader_models: Res<Assets<ShaderModel>>,
@@ -48,6 +50,7 @@ fn spawn_shader(
     mut commands: Commands,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
+    mut keyboard_texture: ResMut<KeyboardTexture>,
     asset_server: Res<AssetServer>,
 ) -> Result<()> {
     let Some(ref handle) = shader_handle.0 else {
@@ -57,6 +60,7 @@ fn spawn_shader(
         return Ok(());
     };
     shader_handle.0 = None;
+    keyboard_texture.0 = None;
     for e in main_shaders {
         commands.entity(e).despawn();
     }
@@ -104,7 +108,7 @@ fn spawn_shader(
                 entry.insert(load_external_renderpass_input(
                     input,
                     &asset_server,
-                    &images,
+                    &mut images,
                     hash_id,
                 )?);
             }
@@ -173,6 +177,11 @@ fn spawn_shader(
             .map(|(&k, (channel, _))| (k, channel.clone()))
             .collect();
 
+    keyboard_texture.0 = all_inputs.values().find_map(|channel| match channel {
+        Channel::Keyboard(handle) => Some(handle.clone()),
+        _ => None,
+    });
+
     // Spawn image processors
     let processors: Vec<ImageProcessor> = external_inputs
         .into_iter()
@@ -227,7 +236,7 @@ fn spawn_shader(
 fn load_external_renderpass_input(
     input: &RenderPassInput,
     asset_server: &Res<AssetServer>,
-    images: &Assets<Image>,
+    images: &mut Assets<Image>,
     hash_id: u64,
 ) -> Result<(Channel, Option<ImageProcessor>)> {
     let sampler = input.sampler.clone().try_into()?;
@@ -253,6 +262,10 @@ fn load_external_renderpass_input(
                     .vflip
                     .then_some(ImageProcessor::Vflip(image_handle)),
             ))
+        }
+        "keyboard" => {
+            let image_handle = images.add(keyboard_image());
+            Ok((Channel::Keyboard(image_handle), None))
         }
         "cubemap" => {
             let image_handle = images.reserve_handle();
