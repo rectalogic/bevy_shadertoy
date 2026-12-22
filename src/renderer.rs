@@ -27,13 +27,27 @@ impl Plugin for RenderPassRendererPlugin {
 pub enum Channel {
     Texture(Handle<Image>),
     CubeMap(Handle<Image>),
-    RenderTexture(RenderTextures),
+    RenderTexture(SwapChain),
 }
 
 #[derive(Component, Clone, Debug)]
-pub struct RenderTextures {
-    pub front: Handle<Image>,
-    pub back: Handle<Image>,
+pub struct SwapChain {
+    front: Handle<Image>,
+    back: Handle<Image>,
+}
+
+impl SwapChain {
+    pub fn new(front: Handle<Image>, back: Handle<Image>) -> Self {
+        Self { front, back }
+    }
+
+    pub fn front(&self, swap: bool) -> &Handle<Image> {
+        if swap { &self.back } else { &self.front }
+    }
+
+    pub fn back(&self, swap: bool) -> &Handle<Image> {
+        if swap { &self.front } else { &self.back }
+    }
 }
 
 #[derive(Component, Default, Clone)]
@@ -76,7 +90,7 @@ fn on_insert_renderer(
             if let Some(
                 Channel::Texture(handle)
                 | Channel::CubeMap(handle)
-                | Channel::RenderTexture(RenderTextures { back: handle, .. }),
+                | Channel::RenderTexture(SwapChain { back: handle, .. }),
             ) = channel
                 && let Some(image) = images.get(handle)
             {
@@ -91,7 +105,7 @@ fn on_insert_renderer(
 
     fn tex(channel: &Option<Channel>) -> Option<Handle<Image>> {
         if let Some(
-            Channel::Texture(handle) | Channel::RenderTexture(RenderTextures { back: handle, .. }),
+            Channel::Texture(handle) | Channel::RenderTexture(SwapChain { back: handle, .. }),
         ) = channel
         {
             Some(handle.clone())
@@ -100,7 +114,7 @@ fn on_insert_renderer(
         }
     }
 
-    fn rendertex(channel: &Option<Channel>) -> Option<RenderTextures> {
+    fn rendertex(channel: &Option<Channel>) -> Option<SwapChain> {
         if let Some(Channel::RenderTexture(render_textures)) = channel {
             Some(render_textures.clone())
         } else {
@@ -126,10 +140,10 @@ fn on_insert_renderer(
         i_channel_cube1: cube(&renderer.channels[1]),
         i_channel_cube2: cube(&renderer.channels[2]),
         i_channel_cube3: cube(&renderer.channels[3]),
-        i_channel_render_textures0: rendertex(&renderer.channels[0]),
-        i_channel_render_textures1: rendertex(&renderer.channels[1]),
-        i_channel_render_textures2: rendertex(&renderer.channels[2]),
-        i_channel_render_textures3: rendertex(&renderer.channels[3]),
+        i_channel_swapchain0: rendertex(&renderer.channels[0]),
+        i_channel_swapchain1: rendertex(&renderer.channels[1]),
+        i_channel_swapchain2: rendertex(&renderer.channels[2]),
+        i_channel_swapchain3: rendertex(&renderer.channels[3]),
         uniforms: ShadertoyUniforms {
             i_channel_resolution: channel_resolutions,
             i_date: Vec4::new(
@@ -161,7 +175,7 @@ fn update_uniforms(
     buttons: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
     mut materials: ResMut<Assets<ShadertoyMaterial>>,
-    q_render_textures: Query<(&RenderTextures, &mut RenderTarget)>,
+    q_render_textures: Query<(&SwapChain, &mut RenderTarget)>,
     mut swap_rendertextures: Local<bool>,
 ) {
     let now = time.elapsed_secs();
@@ -180,34 +194,28 @@ fn update_uniforms(
 
     for (render_textures, mut render_target) in q_render_textures {
         if let RenderTarget::Image(target) = render_target.as_mut() {
-            target.handle = if *swap_rendertextures {
-                render_textures.back.clone()
-            } else {
-                render_textures.front.clone()
-            };
+            target.handle = render_textures.front(*swap_rendertextures).clone();
         }
-    }
-
-    fn swap_tex(render_textures: &Option<RenderTextures>, swap: bool) -> Option<Handle<Image>> {
-        render_textures.as_ref().map(|rt| {
-            if swap {
-                rt.front.clone()
-            } else {
-                rt.back.clone()
-            }
-        })
     }
 
     for shadertoy_material in &shadertoy_materials {
         if let Some(mut material) = materials.get_mut(&shadertoy_material.0) {
-            material.i_channel_tex0 =
-                swap_tex(&material.i_channel_render_textures0, *swap_rendertextures);
-            material.i_channel_tex1 =
-                swap_tex(&material.i_channel_render_textures1, *swap_rendertextures);
-            material.i_channel_tex2 =
-                swap_tex(&material.i_channel_render_textures2, *swap_rendertextures);
-            material.i_channel_tex3 =
-                swap_tex(&material.i_channel_render_textures3, *swap_rendertextures);
+            material.i_channel_tex0 = material
+                .i_channel_swapchain0
+                .as_ref()
+                .map(|chain| chain.back(*swap_rendertextures).clone());
+            material.i_channel_tex1 = material
+                .i_channel_swapchain1
+                .as_ref()
+                .map(|chain| chain.back(*swap_rendertextures).clone());
+            material.i_channel_tex2 = material
+                .i_channel_swapchain2
+                .as_ref()
+                .map(|chain| chain.back(*swap_rendertextures).clone());
+            material.i_channel_tex3 = material
+                .i_channel_swapchain3
+                .as_ref()
+                .map(|chain| chain.back(*swap_rendertextures).clone());
 
             material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
@@ -286,14 +294,14 @@ fn update_uniforms(
 fn resize_render_buffers(
     mut resize_reader: MessageReader<WindowResized>,
     window: Single<&Window, With<PrimaryWindow>>,
-    render_textures: Query<&RenderTextures>,
+    render_textures: Query<&SwapChain>,
     mut images: ResMut<Assets<Image>>,
 ) {
     if resize_reader.read().count() > 0 {
         let size = window.physical_size();
         for render_texture in render_textures.iter() {
-            resize(size, &render_texture.front, &mut images);
-            resize(size, &render_texture.back, &mut images);
+            resize(size, render_texture.front(false), &mut images);
+            resize(size, render_texture.back(false), &mut images);
         }
     }
 }

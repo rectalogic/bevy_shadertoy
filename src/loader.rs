@@ -9,7 +9,7 @@ use crate::{
     app::ShaderHandle,
     image_processor::ImageProcessor,
     model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
-    renderer::{Channel, RenderPassRenderer, RenderTextures},
+    renderer::{Channel, RenderPassRenderer, SwapChain},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -157,10 +157,10 @@ fn spawn_shader(
             Ok((
                 (id, &input.sampler),
                 (
-                    Channel::RenderTexture(RenderTextures {
-                        front: images.add(image.clone()),
-                        back: images.add(image),
-                    }),
+                    Channel::RenderTexture(SwapChain::new(
+                        images.add(image.clone()),
+                        images.add(image),
+                    )),
                     None,
                 ),
             ))
@@ -198,7 +198,7 @@ fn spawn_shader(
                                 ..default()
                             },
                             RenderTarget::Image(ImageRenderTarget {
-                                handle: textures.front.clone(),
+                                handle: textures.front(false).clone(),
                                 scale_factor: 1.0,
                             }),
                             build_renderer(renderpass, common_glsl.clone(), &all_inputs),
