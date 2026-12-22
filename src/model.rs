@@ -67,6 +67,7 @@ pub struct ShaderInfo {
     pub id: String,
     pub date_published: u64,
     pub date_created: u64,
+    pub date_anonymous: u64,
     pub viewed: u64,
     pub name: String,
     pub description: String,
