@@ -222,22 +222,18 @@ fn update_uniforms(
 
     for shadertoy_material in &shadertoy_materials {
         if let Some(mut material) = materials.get_mut(&shadertoy_material.0) {
-            material.i_channel_tex0 = material
-                .i_channel_swapchain0
-                .as_ref()
-                .map(|chain| chain.screenbuffer(swap).clone());
-            material.i_channel_tex1 = material
-                .i_channel_swapchain1
-                .as_ref()
-                .map(|chain| chain.screenbuffer(swap).clone());
-            material.i_channel_tex2 = material
-                .i_channel_swapchain2
-                .as_ref()
-                .map(|chain| chain.screenbuffer(swap).clone());
-            material.i_channel_tex3 = material
-                .i_channel_swapchain3
-                .as_ref()
-                .map(|chain| chain.screenbuffer(swap).clone());
+            if let Some(chain) = &material.i_channel_swapchain0 {
+                material.i_channel_tex0 = Some(chain.screenbuffer(swap).clone());
+            }
+            if let Some(chain) = &material.i_channel_swapchain1 {
+                material.i_channel_tex1 = Some(chain.screenbuffer(swap).clone());
+            }
+            if let Some(chain) = &material.i_channel_swapchain2 {
+                material.i_channel_tex2 = Some(chain.screenbuffer(swap).clone());
+            }
+            if let Some(chain) = &material.i_channel_swapchain3 {
+                material.i_channel_tex3 = Some(chain.screenbuffer(swap).clone());
+            }
 
             material.uniforms.i_resolution = resolution;
             material.uniforms.i_time = now;
