@@ -51,5 +51,9 @@ layout(set = MATERIAL_BIND_GROUP, binding = 17) uniform sampler channel3_cube_sa
 
 void main()
 {
+#ifdef SHADERTOY_BUFFER
+    mainImage(st_FragColor, gl_FragCoord.xy);
+#else
     mainImage(st_FragColor, vec2(gl_FragCoord.x, iResolution.y - gl_FragCoord.y));
+#endif
 }

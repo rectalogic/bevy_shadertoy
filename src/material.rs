@@ -110,12 +110,14 @@ impl ShadertoyMaterial {
     pub fn load_shader(renderer: &RenderPassRenderer) -> Result<Shader, BevyError> {
         let shader_glsl = &renderer.shader;
         let common_glsl = &renderer.common;
-        let defines = [(
+        let mut defines: Vec<(String, String)> = vec![(
             "MATERIAL_BIND_GROUP".into(),
             MATERIAL_2D_BIND_GROUP_INDEX.to_string(),
-        )]
-        .into_iter()
-        .chain(renderer.channels.iter().enumerate().map(
+        )];
+        if renderer.is_buffer {
+            defines.push(("SHADERTOY_BUFFER".into(), "1".into()));
+        }
+        defines.extend(renderer.channels.iter().enumerate().map(
             |(index, channel)| match channel {
                 None | Some(Channel::Texture(_)) | Some(Channel::RenderTexture { .. }) => (
                     format!("iChannel{index}"),
@@ -131,7 +133,7 @@ impl ShadertoyMaterial {
         let mut frontend = glsl::Frontend::default();
         let options = glsl::Options {
             stage: naga::ShaderStage::Fragment,
-            defines: defines.collect(),
+            defines: defines.into_iter().collect(),
         };
 
         const SHADERTOY_COMMON_GLSL: &str = "//{SHADERTOY_COMMON_GLSL}";

@@ -144,11 +144,8 @@ fn spawn_shader(
             let input = *renderpass_output_descriptors
                 .get(id)
                 .ok_or(bevy_error!("Missing renderpass input {} sampler", id))?;
-            let format = if input.sampler.srgb {
-                TextureFormat::Rgba8UnormSrgb
-            } else {
-                TextureFormat::Rgba8Unorm
-            };
+            // Shadertoy buffers are RGBA32F (C4F32)
+            let format = TextureFormat::Rgba32Float;
             if "texture" != input.r#type.as_str() {
                 return Err(bevy_error!("Unsupported renderpass type {}", input.r#type));
             };
@@ -320,5 +317,6 @@ fn build_renderer(
         shader: renderpass.code.clone(),
         common: common_glsl,
         channels,
+        is_buffer: renderpass.r#type == "buffer",
     }
 }

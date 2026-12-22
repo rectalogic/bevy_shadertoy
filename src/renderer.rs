@@ -66,6 +66,9 @@ pub struct RenderPassRenderer {
     pub shader: String,
     pub common: Option<String>,
     pub channels: [Option<Channel>; 4],
+    /// Buffer passes render into a texture that is later sampled with
+    /// `texelFetch`, so they must not have their y coordinate flipped.
+    pub is_buffer: bool,
 }
 
 fn on_insert_renderer(
@@ -302,9 +305,9 @@ fn update_uniforms(
                 material.uniforms.i_gamepad.connected = 1.0;
             }
         }
-
-        *swap_rendertextures = !*swap_rendertextures; // XXX use DropGuard?
     }
+
+    *swap_rendertextures = !*swap_rendertextures;
 }
 
 fn resize_render_buffers(
