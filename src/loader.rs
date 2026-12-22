@@ -8,7 +8,7 @@ use std::{
 use crate::{
     app::ShaderHandle,
     image_processor::ImageProcessor,
-    keyboard::{KeyboardTexture, keyboard_image},
+    keyboard::KeyboardTexture,
     model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
     renderer::{Channel, RenderPassRenderer, SwapChain},
 };
@@ -50,7 +50,7 @@ fn spawn_shader(
     mut commands: Commands,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
-    mut keyboard_texture: ResMut<KeyboardTexture>,
+    mut keyboard_texture: Option<ResMut<KeyboardTexture>>,
     asset_server: Res<AssetServer>,
 ) -> Result<()> {
     let Some(ref handle) = shader_handle.0 else {
@@ -60,7 +60,9 @@ fn spawn_shader(
         return Ok(());
     };
     shader_handle.0 = None;
-    keyboard_texture.0 = None;
+    if keyboard_texture.take().is_some() {
+        commands.remove_resource::<KeyboardTexture>();
+    }
     for e in main_shaders {
         commands.entity(e).despawn();
     }
@@ -104,14 +106,35 @@ fn spawn_shader(
         let hash_id = external_inputs.hasher().hash_one(&input.sampler);
         match external_inputs.entry((&input.id, &input.sampler)) {
             Entry::Occupied(_) => {}
-            Entry::Vacant(entry) => {
-                entry.insert(load_external_renderpass_input(
-                    input,
-                    &asset_server,
-                    &mut images,
-                    hash_id,
-                )?);
-            }
+            Entry::Vacant(entry) => match input.r#type.as_str() {
+                "keyboard" => {
+                    let keyboard = if let Some(ref texture) = keyboard_texture {
+                        texture.0.clone()
+                    } else {
+                        let texture = images.add(KeyboardTexture::new_image());
+                        commands.insert_resource(KeyboardTexture(texture.clone()));
+                        texture
+                    };
+                    entry.insert((Channel::Keyboard(keyboard), None));
+                }
+                "texture" => {
+                    entry.insert(load_external_texture(
+                        &input.filepath,
+                        &input.sampler,
+                        &asset_server,
+                        hash_id,
+                    )?);
+                }
+                "cubemap" => {
+                    entry.insert(load_external_cubemap(
+                        &input.filepath,
+                        &input.sampler,
+                        &asset_server,
+                        &images,
+                    )?);
+                }
+                t => return Err(bevy_error!("Unsupported input type {}", t)),
+            },
         }
     }
 
@@ -177,11 +200,6 @@ fn spawn_shader(
             .map(|(&k, (channel, _))| (k, channel.clone()))
             .collect();
 
-    keyboard_texture.0 = all_inputs.values().find_map(|channel| match channel {
-        Channel::Keyboard(handle) => Some(handle.clone()),
-        _ => None,
-    });
-
     // Spawn image processors
     let processors: Vec<ImageProcessor> = external_inputs
         .into_iter()
@@ -233,69 +251,63 @@ fn spawn_shader(
     Ok(())
 }
 
-fn load_external_renderpass_input(
-    input: &RenderPassInput,
+fn load_external_texture(
+    filepath: &str,
+    sampler: &Sampler,
     asset_server: &Res<AssetServer>,
-    images: &mut Assets<Image>,
     hash_id: u64,
 ) -> Result<(Channel, Option<ImageProcessor>)> {
-    let sampler = input.sampler.clone().try_into()?;
-    match input.r#type.as_str() {
-        "texture" => {
-            let suffix = Path::new(&input.filepath).extension().unwrap_or_default();
-            let image_handle = load_image(
-                //XXX # is treated as asset label, ? destroys suffix
-                format!(
-                    "https://www.shadertoy.com{}?{hash_id}.{}",
-                    input.filepath,
-                    suffix.display()
-                ),
-                asset_server,
-                sampler,
-                TextureFormat::Rgba8Unorm,
-                RenderAssetUsages::RENDER_WORLD,
-            );
-            Ok((
-                Channel::Texture(image_handle.clone()),
-                input
-                    .sampler
-                    .vflip
-                    .then_some(ImageProcessor::Vflip(image_handle)),
-            ))
-        }
-        "keyboard" => {
-            let image_handle = images.add(keyboard_image());
-            Ok((Channel::Keyboard(image_handle), None))
-        }
-        "cubemap" => {
-            let image_handle = images.reserve_handle();
-            Ok((
-                Channel::CubeMap(image_handle.clone()),
-                Some(ImageProcessor::CubeMap {
-                    target: image_handle,
-                    faces: array::from_fn(|i| {
-                        let url = if i == 0 {
-                            format!("https://www.shadertoy.com{}", input.filepath)
-                        } else {
-                            let mut path = PathBuf::from(&input.filepath);
-                            let stem = path.file_stem().unwrap().to_string_lossy().to_string();
-                            let ext = path.extension().unwrap().to_string_lossy().to_string();
-                            path.set_file_name(format!("{}_{}.{}", stem, i, ext));
-                            format!("https://www.shadertoy.com{}", path.display())
-                        };
-                        load_image(
-                            url,
-                            asset_server,
-                            sampler.clone(),
-                            TextureFormat::Rgba8Unorm,
-                            RenderAssetUsages::MAIN_WORLD,
-                        )
-                    }),
-                }),
-            ))
-        }
-        t => Err(bevy_error!("Unsupported input type {}", t)),
-    }
+    let suffix = Path::new(filepath).extension().unwrap_or_default();
+    let image_handle = load_image(
+        //XXX # is treated as asset label, ? destroys suffix
+        format!(
+            "https://www.shadertoy.com{}?{hash_id}.{}",
+            filepath,
+            suffix.display()
+        ),
+        asset_server,
+        sampler.clone().try_into()?,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    Ok((
+        Channel::Texture(image_handle.clone()),
+        sampler.vflip.then_some(ImageProcessor::Vflip(image_handle)),
+    ))
+}
+
+fn load_external_cubemap(
+    filepath: &str,
+    sampler: &Sampler,
+    asset_server: &Res<AssetServer>,
+    images: &Assets<Image>,
+) -> Result<(Channel, Option<ImageProcessor>)> {
+    let image_handle = images.reserve_handle();
+    let image_sampler: ImageSamplerDescriptor = sampler.clone().try_into()?;
+    Ok((
+        Channel::CubeMap(image_handle.clone()),
+        Some(ImageProcessor::CubeMap {
+            target: image_handle,
+            faces: array::from_fn(|i| {
+                let url = if i == 0 {
+                    format!("https://www.shadertoy.com{}", filepath)
+                } else {
+                    let mut path = PathBuf::from(filepath);
+                    let stem = path.file_stem().unwrap().to_string_lossy().to_string();
+                    let ext = path.extension().unwrap().to_string_lossy().to_string();
+                    path.set_file_name(format!("{}_{}.{}", stem, i, ext));
+                    format!("https://www.shadertoy.com{}", path.display())
+                };
+                load_image(
+                    url,
+                    asset_server,
+                    image_sampler.clone(),
+                    TextureFormat::Rgba8Unorm,
+                    RenderAssetUsages::MAIN_WORLD,
+                )
+            }),
+        }),
+    ))
 }
 
 fn load_image(

@@ -9,8 +9,7 @@ pub struct KeyboardPlugin;
 
 impl Plugin for KeyboardPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<KeyboardTexture>()
-            .add_systems(Update, update_keyboard_texture);
+        app.add_systems(Update, update_keyboard_texture);
     }
 }
 
@@ -26,43 +25,45 @@ const ROW_LAST_RELEASE: usize = 4;
 
 /// The active Shadertoy keyboard texture, updated from Bevy input.
 #[derive(Resource, Default, Clone, Debug)]
-pub struct KeyboardTexture(pub Option<Handle<Image>>);
+pub struct KeyboardTexture(pub Handle<Image>);
 
-/// Creates the keyboard texture: 256 x 5 `R32Float`, nearest filtering, clamped.
-pub fn keyboard_image() -> Image {
-    let mut data = vec![0u8; KEYBOARD_WIDTH * KEYBOARD_HEIGHT * 4];
-    for key in 0..KEYBOARD_WIDTH {
-        set(&mut data, ROW_LAST_PRESS, key, -1e20);
-        set(&mut data, ROW_LAST_RELEASE, key, -1e20);
+impl KeyboardTexture {
+    /// Creates the keyboard texture: 256 x 5 `R32Float`, nearest filtering, clamped.
+    pub fn new_image() -> Image {
+        let mut data = vec![0u8; KEYBOARD_WIDTH * KEYBOARD_HEIGHT * 4];
+        for key in 0..KEYBOARD_WIDTH {
+            set(&mut data, ROW_LAST_PRESS, key, -1e20);
+            set(&mut data, ROW_LAST_RELEASE, key, -1e20);
+        }
+
+        let mut image = Image::new(
+            Extent3d {
+                width: KEYBOARD_WIDTH as u32,
+                height: KEYBOARD_HEIGHT as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            data,
+            TextureFormat::R32Float,
+            RenderAssetUsages::default(),
+        );
+        // R32Float is not filterable without an optional wgpu feature, and Shadertoy
+        // uses a non-filtering sampler for the keyboard texture anyway.
+        image.sampler = ImageSampler::nearest();
+        image
     }
-
-    let mut image = Image::new(
-        Extent3d {
-            width: KEYBOARD_WIDTH as u32,
-            height: KEYBOARD_HEIGHT as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::R32Float,
-        RenderAssetUsages::default(),
-    );
-    // R32Float is not filterable without an optional wgpu feature, and Shadertoy
-    // uses a non-filtering sampler for the keyboard texture anyway.
-    image.sampler = ImageSampler::nearest();
-    image
 }
 
 fn update_keyboard_texture(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
-    keyboard_texture: Res<KeyboardTexture>,
+    keyboard_texture: Option<Res<KeyboardTexture>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let Some(handle) = &keyboard_texture.0 else {
+    let Some(texture) = keyboard_texture else {
         return;
     };
-    let Some(mut image) = images.get_mut(handle) else {
+    let Some(mut image) = images.get_mut(&texture.0) else {
         return;
     };
     let Some(data) = image.data.as_mut() else {
