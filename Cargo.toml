@@ -7,10 +7,18 @@ edition = "2024"
 debug = ["bevy/debug"]
 
 [dependencies]
-bevy = { workspace=true, features = ["2d", "https", "jpeg"] }
+bevy = { version = "0.20.1", default-features = false, features = ["2d", "https", "jpeg"] }
 ureq = { version = "3", default-features = false, features = ["gzip", "brotli"] }
-naga = { workspace=true, features=["glsl-in", "wgsl-out"] }
+naga = { version = "30.0.2", default-features = false, features=["glsl-in", "wgsl-out"] }
 time = "0.3.55"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2.0.21"
+
+[profile.release]
+lto = true
+
+[patch.crates-io]
+# Fix https://github.com/gfx-rs/wgpu/issues/10263 for wgpu v30.0.2
+# https://github.com/abyssengine-net/AbyssEngine/blob/main/rust/patches/README.md#wgpu-hal-3002
+wgpu-hal = { git = "https://github.com/abyssengine-net/AbyssEngine", rev = "43f3119c3dfc6d69fc7f05ff6976c3310c577e7a" }
