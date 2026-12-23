@@ -73,10 +73,9 @@ fn update_keyboard_texture(
 
     // Row 0 is the current key state, row 1 is the key press edge.
     // Shadertoy clears key presses after each rendered frame.
-    for key in 0..KEYBOARD_WIDTH {
-        set(data, ROW_STATE, key, 0.0);
-        set(data, ROW_KEY_PRESS, key, 0.0);
-    }
+    const ROW_BYTES: usize = KEYBOARD_WIDTH * 4;
+    data[..ROW_BYTES].fill(0);
+    data[ROW_BYTES..ROW_BYTES * 2].fill(0);
 
     for key_code in keys.get_pressed() {
         if let Some(key) = js_key_code(*key_code) {
