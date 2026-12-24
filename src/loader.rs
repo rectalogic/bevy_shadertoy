@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    app::ShaderHandle,
+    app::{ShaderHandle, error_handler},
     image_processor::ImageProcessor,
     keyboard::KeyboardTexture,
     model::{RenderPass, RenderPassInput, Sampler, ShaderModel},
@@ -29,7 +29,9 @@ impl Plugin for LoaderPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            spawn_shader.run_if(on_message::<AssetEvent<ShaderModel>>),
+            spawn_shader
+                .pipe(error_handler)
+                .run_if(on_message::<AssetEvent<ShaderModel>>),
         );
     }
 }
@@ -42,6 +44,20 @@ pub struct ShaderOf(Entity);
 #[relationship_target(relationship = ShaderOf, linked_spawn)]
 pub struct MainShader(Vec<Entity>);
 
+pub fn cleanup(
+    commands: &mut Commands,
+    main_shaders: &Query<Entity, With<MainShader>>,
+    keyboard_texture: &Option<ResMut<KeyboardTexture>>,
+) {
+    commands.remove_resource::<ShaderHandle>();
+    if keyboard_texture.is_some() {
+        commands.remove_resource::<KeyboardTexture>();
+    }
+    for e in main_shaders {
+        commands.entity(e).despawn();
+    }
+}
+
 #[expect(clippy::too_many_arguments)]
 fn spawn_shader(
     shader_handle: Option<ResMut<ShaderHandle>>,
@@ -52,20 +68,14 @@ fn spawn_shader(
     mut images: ResMut<Assets<Image>>,
     keyboard_texture: Option<ResMut<KeyboardTexture>>,
     asset_server: Res<AssetServer>,
-) -> Result<()> {
+) -> Result {
     let Some(ref handle) = shader_handle else {
         return Ok(());
     };
     let Some(shader) = shader_models.get(&handle.0) else {
         return Ok(());
     };
-    commands.remove_resource::<ShaderHandle>();
-    if keyboard_texture.is_some() {
-        commands.remove_resource::<KeyboardTexture>();
-    }
-    for e in main_shaders {
-        commands.entity(e).despawn();
-    }
+    cleanup(&mut commands, &main_shaders, &keyboard_texture);
 
     window.title = shader.info.name.clone();
     let window_size = window.physical_size();
@@ -241,10 +251,10 @@ fn spawn_shader(
 
     // Spawn renderpasses
     commands
-        .spawn((
-            Camera2d,
-            RenderLayers::layer(0),
-            build_renderer(main_renderpass, common_glsl.clone(), &all_inputs),
+        .spawn(build_renderer(
+            main_renderpass,
+            common_glsl.clone(),
+            &all_inputs,
         ))
         .add_related::<ShaderOf>(&related_renderers);
 

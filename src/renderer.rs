@@ -1,6 +1,7 @@
 use std::{collections::VecDeque, mem::DropGuard};
 
 use crate::{
+    app::error_handler,
     image_processor::ImageProcessorPlugin,
     material::{ShadertoyMaterial, ShadertoyUniforms},
 };
@@ -19,7 +20,7 @@ impl Plugin for RenderPassRendererPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(ImageProcessorPlugin)
             .add_systems(Update, (resize_render_buffers, update_uniforms))
-            .add_observer(on_insert_renderer);
+            .add_observer(on_insert_renderer.pipe(error_handler));
     }
 }
 
@@ -101,7 +102,6 @@ fn on_insert_renderer(
         .clone();
 
     let renderer = renderers.get(event.entity)?;
-    // XXX handle errors, insert UI message
     let shader = shaders.add(ShadertoyMaterial::load_shader(renderer)?);
 
     let now = time::UtcDateTime::now();

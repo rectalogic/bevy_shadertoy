@@ -8,13 +8,17 @@ use bevy::{
     },
 };
 
+use crate::app::error_handler;
+
 pub struct ImageProcessorPlugin;
 
 impl Plugin for ImageProcessorPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            process_images.run_if(on_message::<AssetEvent<Image>>),
+            process_images
+                .pipe(error_handler)
+                .run_if(on_message::<AssetEvent<Image>>),
         );
     }
 }
@@ -29,24 +33,22 @@ pub enum ImageProcessor {
 }
 
 impl ImageProcessor {
-    pub fn process(&self, images: &mut Assets<Image>) -> bool {
+    pub fn process(&self, images: &mut Assets<Image>) -> Result<bool> {
         match self {
             Self::Vflip(handle) => {
                 if let Some(mut image) = images.get_mut(handle) {
-                    if let Err(e) = vflip_image(&mut image) {
-                        error!("Failed to vflip image: {e:?}");
-                    }
-                    true
+                    vflip_image(&mut image)?;
+                    Ok(true)
                 } else {
-                    false
+                    Ok(false)
                 }
             }
-            Self::CubeMap { target, faces } => cubemap_image(target, faces, images),
+            Self::CubeMap { target, faces } => Ok(cubemap_image(target, faces, images)?),
         }
     }
 }
 
-fn vflip_image(image: &mut Image) -> Result<()> {
+fn vflip_image(image: &mut Image) -> Result {
     let pixel_size = image.texture_descriptor.format.pixel_size()?;
 
     let width = image.width() as usize;
@@ -70,23 +72,15 @@ fn cubemap_image(
     target: &Handle<Image>,
     faces: &[Handle<Image>; 6],
     images: &mut Assets<Image>,
-) -> bool {
+) -> Result<bool> {
     let cubemap_images: Option<Vec<&Image>> =
         faces.iter().map(|handle| images.get(handle)).collect();
     let Some(cubemap_images) = cubemap_images else {
-        return false;
+        return Ok(false);
     };
-    match create_cubemap(cubemap_images.try_into().expect("6 images")) {
-        Ok(cubemap) => {
-            if let Err(e) = images.insert(target, cubemap) {
-                error!("Failed to insert cubemap: {e}");
-            }
-        }
-        Err(e) => {
-            error!("Failed to create cubemap: {e}");
-        }
-    };
-    true
+    let cubemap = create_cubemap(cubemap_images.try_into().expect("6 images"))?;
+    images.insert(target, cubemap)?;
+    Ok(true)
 }
 
 fn create_cubemap(faces: [&Image; 6]) -> Result<Image> {
@@ -153,10 +147,11 @@ fn process_images(
     mut commands: Commands,
     image_processors: Query<(Entity, &ImageProcessor)>,
     mut images: ResMut<Assets<Image>>,
-) {
+) -> Result {
     for (entity, processor) in &image_processors {
-        if processor.process(&mut images) {
+        if processor.process(&mut images)? {
             commands.entity(entity).despawn();
         }
     }
+    Ok(())
 }
