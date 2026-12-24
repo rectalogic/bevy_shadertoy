@@ -44,23 +44,23 @@ pub struct MainShader(Vec<Entity>);
 
 #[expect(clippy::too_many_arguments)]
 fn spawn_shader(
-    mut shader_handle: ResMut<ShaderHandle>,
+    shader_handle: Option<ResMut<ShaderHandle>>,
     shader_models: Res<Assets<ShaderModel>>,
     main_shaders: Query<Entity, With<MainShader>>,
     mut commands: Commands,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
-    mut keyboard_texture: Option<ResMut<KeyboardTexture>>,
+    keyboard_texture: Option<ResMut<KeyboardTexture>>,
     asset_server: Res<AssetServer>,
 ) -> Result<()> {
-    let Some(ref handle) = shader_handle.0 else {
+    let Some(ref handle) = shader_handle else {
         return Ok(());
     };
-    let Some(shader) = shader_models.get(handle) else {
+    let Some(shader) = shader_models.get(&handle.0) else {
         return Ok(());
     };
-    shader_handle.0 = None;
-    if keyboard_texture.take().is_some() {
+    commands.remove_resource::<ShaderHandle>();
+    if keyboard_texture.is_some() {
         commands.remove_resource::<KeyboardTexture>();
     }
     for e in main_shaders {
