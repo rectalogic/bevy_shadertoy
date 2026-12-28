@@ -1,4 +1,4 @@
-use bevy::{color::palettes::css, prelude::*};
+use bevy::{color::palettes::css, ecs::bevy_error, prelude::*};
 
 use crate::{
     keyboard::{KeyboardPlugin, KeyboardTexture},
@@ -19,25 +19,21 @@ impl Plugin for AppPlugin {
             ShadertoyMaterialPlugin,
             KeyboardPlugin,
         ))
-        .add_systems(Startup, setup);
-    }
-
-    fn finish(&self, app: &mut App) {
-        if let Some(path) = std::env::args().nth(1) {
-            app.insert_resource(ShaderHandle(
-                app.world()
-                    .resource::<AssetServer>()
-                    .load::<ShaderModel>(path),
-            ));
-        }
+        .add_systems(Startup, setup.pipe(error_handler));
     }
 }
 
 #[derive(Resource, Clone, Debug)]
 pub struct ShaderHandle(pub Handle<ShaderModel>);
 
-fn setup(mut commands: Commands) {
+fn setup(mut commands: Commands, asset_server: Res<AssetServer>) -> Result {
     commands.spawn(Camera2d);
+    if let Some(path) = std::env::args().nth(1) {
+        commands.insert_resource(ShaderHandle(asset_server.load::<ShaderModel>(path)));
+        Ok(())
+    } else {
+        Err(bevy_error!("Specify shader JSON argument"))
+    }
 }
 
 pub fn error_handler(
