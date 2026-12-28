@@ -1,0 +1,54 @@
+{
+ "ver": "0.1",
+ "info": {
+  "id": "7csBD4",
+  "date_published": 0,
+  "date_created": 1797523542,
+  "date_anonymous": 0,
+  "viewed": 1,
+  "name": "cubemap test rectalogic",
+  "description": "testing",
+  "likes": 0,
+  "published": "Unlisted",
+  "ai_disclosure": 0,
+  "license": 74,
+  "usePreview": 0,
+  "tags": [
+   "cubemap"
+  ],
+  "hasliked": 0,
+  "parentid": "",
+  "parentname": ""
+ },
+ "renderpass": [
+  {
+   "inputs": [
+    {
+     "id": "XsfGzn",
+     "filepath": "/media/a/585f9546c092f53ded45332b343144396c0b2d70d9965f585ebc172080d8aa58.jpg",
+     "type": "cubemap",
+     "channel": 0,
+     "sampler": {
+      "filter": "mipmap",
+      "wrap": "clamp",
+      "vflip": "false",
+      "srgb": "false",
+      "internal": "byte",
+      "anisotropy": 1
+     },
+     "published": 1
+    }
+   ],
+   "outputs": [
+    {
+     "id": "4dfGRr",
+     "channel": 0
+    }
+   ],
+   "code": "void mainImage(out vec4 fragColor, in vec2 fragCoord)\n{\n    vec2 uv = (fragCoord - 0.5 * iResolution.xy) / iResolution.y;\n\n    // Mouse-controlled rotation\n    vec2 mouse = iMouse.xy / iResolution.xy;\n    float yaw   = (mouse.x - 0.5) * 6.28318;\n    float pitch = (mouse.y - 0.5) * 3.14159;\n\n    // Camera ray\n    vec3 rd = normalize(vec3(uv, 1.5));\n\n    // Rotate around Y (yaw)\n    float cy = cos(yaw);\n    float sy = sin(yaw);\n    rd.xz = mat2(cy, -sy, sy, cy) * rd.xz;\n\n    // Rotate around X (pitch)\n    float cp = cos(pitch);\n    float sp = sin(pitch);\n    rd.yz = mat2(cp, -sp, sp, cp) * rd.yz;\n\n    // Sample cubemap\n    vec3 color = texture(iChannel0, rd).rgb;\n\n    fragColor = vec4(color, 1.0);\n}",
+   "name": "Image",
+   "description": "",
+   "type": "image"
+  }
+ ]
+}
